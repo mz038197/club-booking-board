@@ -223,10 +223,10 @@ export async function classSessionChoices(
   db: Db,
   cls: { id: number; classSessions: { id: number; name: string }[] },
 ): Promise<ClassSessionChoice[]> {
-  const made = await sessionsOfClassSessions(db, cls.classSessions.map((s) => s.id));
+  const existingSessions = await sessionsOfClassSessions(db, cls.classSessions.map((s) => s.id));
   return Promise.all(
     cls.classSessions.map(async (cs) => {
-      const session = made.find((s) => s.classSessionId === cs.id) ?? null;
+      const session = existingSessions.find((s) => s.classSessionId === cs.id) ?? null;
       const source = session ? null : await copySourceFor(db, { classId: cls.id, classSessionId: cs.id });
       return {
         id: cs.id,

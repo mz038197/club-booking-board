@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getDeps } from "@/server/deps";
-import { managedClass, managedClassSession } from "@/server/http/teacher-auth";
-import { sessionById, sessionsOfClassSessions } from "@/server/sessions";
+import { CLASS_SESSION_ENDED_NOTICE, managedClass, managedClassSession } from "@/server/http/teacher-auth";
+import { classSessionChoices, sessionById } from "@/server/sessions";
 import { requireTeacherPage } from "@/server/teacher-page";
 import { isUuid } from "@/server/uuid";
 import { ui } from "@/app/ui";
@@ -35,8 +35,8 @@ export default async function MonitorPage({
   const wanted = (await searchParams).session;
   let sessionId: string | null = typeof wanted === "string" ? wanted : null;
   if (sessionId === null) {
-    const made = await sessionsOfClassSessions(deps.db, cls.classSessions.map((s) => s.id));
-    sessionId = cls.classSessions.map((cs) => made.find((s) => s.classSessionId === cs.id)).find(Boolean)?.id ?? null;
+    const choices = await classSessionChoices(deps.db, cls);
+    sessionId = choices.find((c) => c.session)?.session?.id ?? null;
   }
   if (!sessionId) {
     return <Notice title={`${cls.name}還沒有堂課`} detail="先在教師後台的進行中課堂建立堂課與可借清單。" classId={cls.id} />;
@@ -44,7 +44,7 @@ export default async function MonitorPage({
   const session = isUuid(sessionId) ? await sessionById(deps.db, sessionId) : null;
   if (!session || session.classId !== cls.id) notFound();
   if (!managedClassSession(access, session)) {
-    return <Notice title="課堂已結束" detail="這個堂課的課堂已經不是進行中，投影監看頁停止更新。" classId={cls.id} />;
+    return <Notice title={CLASS_SESSION_ENDED_NOTICE} detail="這個堂課的課堂已經不是進行中，投影監看頁停止更新。" classId={cls.id} />;
   }
 
   return (

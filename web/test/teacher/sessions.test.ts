@@ -125,6 +125,21 @@ describe("POST /api/teacher/classes/:classId/sessions — 在進行中的課堂�
     }
   });
 
+  it("names the problem: a name that is not text, or one that is too long", async () => {
+    const send = async (name: unknown) =>
+      (
+        await (
+          await app.request("POST", "/api/teacher/classes/56/sessions", {
+            ...asTeacher(),
+            body: { class_session_id: 789, name },
+          })
+        ).json()
+      ).message;
+
+    expect(await send(5)).toBe("堂課名稱必須是文字");
+    expect(await send("x".repeat(101))).toBe("堂課名稱最多 100 字");
+  });
+
   it("refuses another teacher's 班級 with 403, and lets an admin in", async () => {
     const post = await app.request("POST", "/api/teacher/classes/56/sessions", {
       cookies: teacherCookie(app, otherTeacher),

@@ -6,7 +6,7 @@
 
 > **部分已被取代（2026-11-13）**：身分、堂課與學生看板的部分改依下列 ADR，與本規格衝突時以 ADR 為準。
 > - [ADR 0003](../adr/0003-identity-comes-from-the-router.md)：學生從 `Authorization: Bearer` 的 router 課堂金鑰取得身分，介面不再收 `student_id`；教師以 router Google 登入。取代本規格「不做：完整帳號權限體系」。
-> - [ADR 0004](../adr/0004-session-belongs-to-a-class-without-an-open-switch.md)：堂課掛在 router 班級下，學生介面不帶 `session_id`，一律進入班級的目前堂課；沒有開放開關，只有暫停（`BOOKING_CLOSED`）；教師可強制取消。取代下方「對齊契約」中學生介面的路徑。
+> - [ADR 0007](../adr/0007-session-belongs-to-a-router-class-session.md)（取代 [ADR 0004](../adr/0004-session-belongs-to-a-class-without-an-open-switch.md)）：堂課綁在 router 的進行中課堂上，一個課堂最多一個堂課；學生介面不帶 `session_id`，系統用學生課堂金鑰所屬的課堂找到堂課；沒有開放開關，只有暫停（`BOOKING_CLOSED`）；教師可強制取消。取代下方「對齊契約」中學生介面的路徑。
 > - [ADR 0005](../adr/0005-students-see-the-board-through-a-share-link.md)：學生以免登入的分享連結看唯讀看板。
 > - [ADR 0006](../adr/0006-hold-looks-booked-to-students.md)＋issue #31（2026-11）：海報改為 `write_poster`（學生的 agent 自己寫稿、貼到自己的預約上），取代原本由後端套模板代寫的 `/poster/copy`；新增教師保留；堂課規則不設時間窗。本文件下方已依此改寫。
 

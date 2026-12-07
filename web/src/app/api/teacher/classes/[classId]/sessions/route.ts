@@ -35,15 +35,15 @@ export const POST = classRoute(async (args) => {
     throw new ApiError(400, "INVALID_REQUEST", "class_session_id 必須是課堂 id（整數）");
   }
   if (body.name !== undefined && typeof body.name !== "string") {
-    throw new ApiError(400, "INVALID_REQUEST", "堂課名稱必須是文字（100 字以內）");
+    throw new ApiError(400, "INVALID_REQUEST", "堂課名稱必須是文字");
   }
   if (body.copy_previous !== undefined && typeof body.copy_previous !== "boolean") {
     throw new ApiError(400, "INVALID_REQUEST", "copy_previous 必須是 true 或 false");
   }
-  const classSession =cls.classSessions.find((s) => s.id === classSessionId);
+  const classSession = cls.classSessions.find((s) => s.id === classSessionId);
   if (!classSession) throw new ApiError(403, "FORBIDDEN", NOT_IN_PROGRESS_NOTICE);
   const name = (typeof body.name === "string" ? body.name.trim() : "") || classSession.name;
-  if (name.length > 100) throw new ApiError(400, "INVALID_REQUEST", "堂課名稱必須是文字（100 字以內）");
+  if (name.length > 100) throw new ApiError(400, "INVALID_REQUEST", "堂課名稱最多 100 字");
 
   const input = { classId: cls.id, classSessionId, name };
   const copy = body.copy_previous === true;

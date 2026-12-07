@@ -24,15 +24,18 @@ async function admin<T>(url: string, fn: (client: Client) => Promise<T>): Promis
   }
 }
 
-/** A freshly created, migrated database on the TEST_DATABASE_URL server; dropped on close. */
-export async function createPostgresTestDb(url: string): Promise<Db> {
+/**
+ * A freshly created database on the TEST_DATABASE_URL server, migrated unless
+ * `migrated: false` (migration tests apply the migrations themselves); dropped on close.
+ */
+export async function createPostgresTestDb(url: string, { migrated = true } = {}): Promise<Db> {
   const name = `cbb_test_${randomBytes(6).toString("hex")}`;
   await admin(url, (c) => c.query(`CREATE DATABASE ${name}`));
   const dbUrl = new URL(url);
   dbUrl.pathname = `/${name}`;
   const db = pgDb(dbUrl.toString());
   try {
-    await migrate(db);
+    if (migrated) await migrate(db);
   } catch (error) {
     await db.close();
     await admin(url, (c) => c.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`));

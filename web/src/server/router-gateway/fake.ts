@@ -3,7 +3,7 @@ import {
   INVALID_NOTICE,
   NOT_A_STUDENT_NOTICE,
   UNAVAILABLE_NOTICE,
-  type ClassRef,
+  type TeacherClass,
   type RouterGateway,
   type StudentKeyCheck,
   type Teacher,
@@ -20,6 +20,8 @@ export const FAKE_KEYS = {
   studentA: "vcr_sk_fake_student_56a",
   /** 班級 56, student 1235 「08李小華」 */
   studentB: "vcr_sk_fake_student_56b",
+  /** 班級 56, student 1234 「07王小明」 with the key of a later 課堂 (791, not 進行中 for the fake teachers) */
+  studentANextClassSession: "vcr_sk_fake_student_56a_next",
   /** 班級 57, student 2001 「01陳大文」 */
   otherClass: "vcr_sk_fake_student_57",
   /** A teacher's Personal API Key → refused as not_a_student */
@@ -33,6 +35,11 @@ export const FAKE_KEYS = {
 
 export const FAKE_CLASS_ID = 56;
 export const FAKE_OTHER_CLASS_ID = 57;
+/** The 進行中 課堂 of 班級 56 (FAKE_KEYS.studentA/B) and of 班級 57 (FAKE_KEYS.otherClass). */
+export const FAKE_CLASS_SESSION_ID = 789;
+export const FAKE_OTHER_CLASS_SESSION_ID = 790;
+/** A later 課堂 of 班級 56 (FAKE_KEYS.studentANextClassSession). */
+export const FAKE_NEXT_CLASS_SESSION_ID = 791;
 
 export const FAKE_NOTICES = {
   disabled: "此課堂金鑰已停用",
@@ -43,15 +50,19 @@ export const FAKE_NOTICES = {
 const ANSWERS: Record<string, StudentKeyCheck> = {
   [FAKE_KEYS.studentA]: {
     ok: true,
-    student: { studentId: 1234, classId: 56, classSessionId: 789, displayName: "07王小明" },
+    student: { studentId: 1234, classId: 56, classSessionId: FAKE_CLASS_SESSION_ID, displayName: "07王小明" },
   },
   [FAKE_KEYS.studentB]: {
     ok: true,
-    student: { studentId: 1235, classId: 56, classSessionId: 789, displayName: "08李小華" },
+    student: { studentId: 1235, classId: 56, classSessionId: FAKE_CLASS_SESSION_ID, displayName: "08李小華" },
+  },
+  [FAKE_KEYS.studentANextClassSession]: {
+    ok: true,
+    student: { studentId: 1234, classId: 56, classSessionId: FAKE_NEXT_CLASS_SESSION_ID, displayName: "07王小明" },
   },
   [FAKE_KEYS.otherClass]: {
     ok: true,
-    student: { studentId: 2001, classId: 57, classSessionId: 790, displayName: "01陳大文" },
+    student: { studentId: 2001, classId: 57, classSessionId: FAKE_OTHER_CLASS_SESSION_ID, displayName: "01陳大文" },
   },
   [FAKE_KEYS.personal]: { ok: false, reason: "not_a_student", message: NOT_A_STUDENT_NOTICE },
   [FAKE_KEYS.disabled]: { ok: false, reason: "disabled", message: FAKE_NOTICES.disabled },
@@ -60,12 +71,20 @@ const ANSWERS: Record<string, StudentKeyCheck> = {
   [FAKE_KEYS.unavailable]: { ok: false, reason: "unavailable", message: UNAVAILABLE_NOTICE },
 };
 
-export const FAKE_CLASSES: Record<"monday" | "wednesday", ClassRef> = {
-  monday: { id: FAKE_CLASS_ID, name: "週一 程式設計" },
-  wednesday: { id: FAKE_OTHER_CLASS_ID, name: "週三 進階班" },
+export const FAKE_CLASSES: Record<"monday" | "wednesday", TeacherClass> = {
+  monday: {
+    id: FAKE_CLASS_ID,
+    name: "週一 程式設計",
+    classSessions: [{ id: FAKE_CLASS_SESSION_ID, name: "第 5 堂" }],
+  },
+  wednesday: {
+    id: FAKE_OTHER_CLASS_ID,
+    name: "週三 進階班",
+    classSessions: [{ id: FAKE_OTHER_CLASS_SESSION_ID, name: "第 2 堂" }],
+  },
 };
 
-type FakeTeacher = Teacher & { isAdmin: boolean; classes: ClassRef[] };
+type FakeTeacher = Teacher & { isAdmin: boolean; classes: TeacherClass[] };
 
 /** Fixed teachers the fake login page offers (instead of the router's Google sign-in). */
 export const FAKE_TEACHERS = {
@@ -136,6 +155,13 @@ export function createFakeGateway(env: Env): RouterGateway {
       const teacher = match ? findFakeTeacher(Number(match[1])) : undefined;
       if (!match || !teacher || match[2] !== s256(codeVerifier)) return { ok: false, reason: "invalid" };
       return { ok: true, teacher: { userId: teacher.userId, displayName: teacher.displayName } };
+    },
+
+    async classSessionStatus(classSessionId) {
+      const inProgress = Object.values(FAKE_CLASSES).some((c) =>
+        c.classSessions.some((s) => s.id === classSessionId),
+      );
+      return { ok: true, inProgress };
     },
 
     async teacherClasses(userId) {

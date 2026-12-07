@@ -1,5 +1,6 @@
 import { createHash, type JsonWebKey } from "node:crypto";
 import { verifyIdToken } from "./id-token";
+import { ttlCache } from "./ttl-cache";
 import {
   INVALID_NOTICE,
   KEY_PREFIX,
@@ -8,22 +9,25 @@ import {
   TEACHER_OAUTH_SCOPE,
   UNAVAILABLE_NOTICE,
   keyPrefix,
-  type ClassRef,
+  type ClassSessionRef,
+  type ClassSessionStatus,
   type RefusalReason,
   type RouterGateway,
-  type Student,
   type StudentKeyCheck,
+  type TeacherClass,
   type TeacherClasses,
   type TeacherLogin,
 } from "./types";
 
 const KEY_CHECK_PATH = "/internal/key-check";
-/** Proposed path; see test/fixtures/router/teacher-classes/README.md. */
+/** See test/fixtures/router/teacher-classes/README.md. */
 const TEACHER_CLASSES_PATH = "/internal/teacher-classes";
+/** See test/fixtures/router/class-session-status/README.md. */
+const CLASS_SESSION_STATUS_PATH = "/internal/class-session-status";
 const AUTHORIZE_PATH = "/oauth/authorize";
 const DISCOVERY_PATH = "/.well-known/openid-configuration";
-const PASS_CACHE_MS = 60_000;
-const CLASSES_CACHE_MS = 60_000;
+/** Each router answer (Key Check pass, class lookup, Class Session Status) is cached 60 s. */
+const CACHE_MS = 60_000;
 const DEFAULT_TIMEOUT_MS = 3_000;
 const ROUTER_REASONS: readonly RefusalReason[] = ["invalid", "disabled", "not_started", "expired"];
 
@@ -54,10 +58,14 @@ export function createRouterGateway(options: RouterGatewayOptions): RouterGatewa
   const now = options.now ?? Date.now;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const log = options.log ?? ((line: string) => console.error(line));
-  // SHA-256 of the key -> accepted student and expiry. Never the key itself.
-  const passes = new Map<string, { student: Student; until: number }>();
-  // user id -> answered class lookup and expiry.
-  const classLookups = new Map<number, { answer: TeacherClasses; until: number }>();
+  // Only answers with `ok: true` are cached; a failed call is asked again next time.
+  const answered = (answer: { ok: boolean }) => answer.ok;
+  // SHA-256 of the key -> accepted student. Never the key itself.
+  const passes = ttlCache<string, StudentKeyCheck>(CACHE_MS, now);
+  // user id -> answered class lookup.
+  const classLookups = ttlCache<number, TeacherClasses>(CACHE_MS, now);
+  // 課堂 id -> answered status.
+  const statuses = ttlCache<number, ClassSessionStatus>(CACHE_MS, now);
 
   /** One router request; the whole exchange (headers and body) must finish within the timeout. */
   async function exchange(url: string, init: RequestInit): Promise<Exchange> {
@@ -117,6 +125,17 @@ export function createRouterGateway(options: RouterGatewayOptions): RouterGatewa
     return readClasses(outcome.text) ?? unavailable("unreadable answer");
   }
 
+  async function askStatus(classSessionId: number): Promise<ClassSessionStatus> {
+    const unavailable = (cause: string): ClassSessionStatus => {
+      log(`[router-gateway] Class Session Status unavailable (${cause}) for 課堂 ${classSessionId}`);
+      return { ok: false, reason: "unavailable" };
+    };
+    const outcome = await postService(CLASS_SESSION_STATUS_PATH, { class_session_id: classSessionId });
+    if ("failure" in outcome) return unavailable(outcome.failure);
+    if (outcome.status !== 200) return unavailable(`HTTP ${outcome.status}`);
+    return readStatus(outcome.text) ?? unavailable("unreadable answer");
+  }
+
   async function getJson(url: string): Promise<Record<string, unknown> | string> {
     const outcome = await exchange(url, { method: "GET", headers: { accept: "application/json" } });
     if ("failure" in outcome) return outcome.failure;
@@ -131,28 +150,15 @@ export function createRouterGateway(options: RouterGatewayOptions): RouterGatewa
         return { ok: false, reason: "invalid", message: INVALID_NOTICE };
       }
       const digest = createHash("sha256").update(key).digest("hex");
-      const cached = passes.get(digest);
-      if (cached && now() < cached.until) return { ok: true, student: cached.student };
-
-      const answer = await askKeyCheck(key);
-      if (answer.ok) {
-        const t = now();
-        for (const [d, pass] of passes) if (t >= pass.until) passes.delete(d);
-        passes.set(digest, { student: answer.student, until: t + PASS_CACHE_MS });
-      }
-      return answer;
+      return passes.get(digest, () => askKeyCheck(key), answered);
     },
 
-    async teacherClasses(userId) {
-      const cached = classLookups.get(userId);
-      if (cached && now() < cached.until) return cached.answer;
-      const answer = await askClasses(userId);
-      if (answer.ok) {
-        const t = now();
-        for (const [id, entry] of classLookups) if (t >= entry.until) classLookups.delete(id);
-        classLookups.set(userId, { answer, until: t + CLASSES_CACHE_MS });
-      }
-      return answer;
+    teacherClasses(userId) {
+      return classLookups.get(userId, () => askClasses(userId), answered);
+    },
+
+    classSessionStatus(classSessionId) {
+      return statuses.get(classSessionId, () => askStatus(classSessionId), answered);
     },
 
     teacherLoginUrl({ redirectUri, state, codeChallenge }) {
@@ -272,14 +278,34 @@ function readClasses(text: string): TeacherClasses | null {
   if (!b) return null;
   if (b.accepted === false) return { ok: true, isAdmin: false, classes: [] };
   if (typeof b.is_admin !== "boolean" || !Array.isArray(b.classes)) return null;
-  const classes: ClassRef[] = [];
+  const classes: TeacherClass[] = [];
   for (const c of b.classes as unknown[]) {
-    if (typeof c !== "object" || c === null) return null;
-    const { id, name } = c as Record<string, unknown>;
-    if (!isInt(id) || typeof name !== "string") return null;
-    classes.push({ id, name });
+    const ref = readRef(c);
+    const sessions = (c as Record<string, unknown> | null)?.class_sessions;
+    if (!ref || !Array.isArray(sessions)) return null;
+    const classSessions: ClassSessionRef[] = [];
+    for (const s of sessions as unknown[]) {
+      const session = readRef(s);
+      if (!session) return null;
+      classSessions.push(session);
+    }
+    classes.push({ ...ref, classSessions });
   }
   return { ok: true, isAdmin: b.is_admin, classes };
+}
+
+/** Parses a Class Session Status 200 body; `null` when it does not match the contract. */
+function readStatus(text: string): ClassSessionStatus | null {
+  const b = parseObject(text);
+  if (!b || typeof b.in_progress !== "boolean") return null;
+  return { ok: true, inProgress: b.in_progress };
+}
+
+/** `{ id: integer, name: string }`, or `null`. */
+function readRef(value: unknown): { id: number; name: string } | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { id, name } = value as Record<string, unknown>;
+  return isInt(id) && typeof name === "string" ? { id, name } : null;
 }
 
 function isInt(value: unknown): value is number {

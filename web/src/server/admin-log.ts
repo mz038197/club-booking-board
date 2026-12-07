@@ -7,7 +7,7 @@ import type { Teacher } from "./router-gateway";
 /** Admin action names (stable codes; the UI shows `message`). */
 export type AdminAction =
   | "createSession"
-  | "makeCurrent"
+  | "copySession"
   | "generateSlots"
   | "removeSlot"
   | "replaceSlots"

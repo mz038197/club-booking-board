@@ -44,7 +44,7 @@ Agent 呼叫 `/api/v1`（`Authorization: Bearer <課堂金鑰>`）：
 
 | Method | Path | 用途 |
 |--------|------|------|
-| GET | `/api/v1/slots` | 查目前堂課的可借格 |
+| GET | `/api/v1/slots` | 查我課堂的堂課的可借格 |
 | POST | `/api/v1/bookings` | 預約一格 |
 | GET | `/api/v1/bookings` | 查自己的預約 |
 | DELETE | `/api/v1/bookings/{id}` | 取消自己的預約 |

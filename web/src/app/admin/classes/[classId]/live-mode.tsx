@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
+import { answerMessage, CLASS_SESSION_ENDED_NOTICE } from "@/client/api-answer";
 import type { AdminLogEntry } from "@/server/admin-log";
 import type { SessionBooking } from "@/server/bookings";
 import type { SessionStats } from "@/server/live";
@@ -48,11 +49,36 @@ export function LiveMode({
 }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
+  const [ended, setEnded] = useState<string | null>(null);
 
+  // Each poll first asks for the 堂課: a 403 (課堂已結束, ADR 0007) stops the polling.
   useEffect(() => {
-    const t = window.setInterval(() => router.refresh(), POLL_MS);
-    return () => window.clearInterval(t);
-  }, [router]);
+    let stopped = false;
+    const t = window.setInterval(async () => {
+      const res = await fetch(`/api/teacher/sessions/${data.sessionId}`, { cache: "no-store" }).catch(() => null);
+      if (stopped) return;
+      if (res?.status === 403) {
+        stopped = true;
+        window.clearInterval(t);
+        setEnded(await answerMessage(res, CLASS_SESSION_ENDED_NOTICE));
+        return;
+      }
+      router.refresh();
+    }, POLL_MS);
+    return () => {
+      stopped = true;
+      window.clearInterval(t);
+    };
+  }, [router, data.sessionId]);
+
+  if (ended) {
+    return (
+      <section style={{ ...ui.card, padding: 16 }}>
+        <h2 style={{ ...ui.h2, margin: 0 }}>{ended}</h2>
+        <p style={{ ...ui.muted, margin: "4px 0 0" }}>上課中畫面停止更新。重新整理這一頁可以看到目前進行中的課堂。</p>
+      </section>
+    );
+  }
 
   async function act(method: string, path: string) {
     setError(null);

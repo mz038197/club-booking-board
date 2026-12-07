@@ -33,7 +33,7 @@ afterEach(async () => {
 });
 
 it("lets exactly one of N simultaneous bookings of the same 可借格 succeed; the rest get SLOT_TAKEN", async () => {
-  const session = await createSession(app.db, { classId: 56, name: "race" });
+  const session = await createSession(app.db, { classId: 56, classSessionId: 789, name: "race" });
   await addSlots(app.db, session.id, [
     { date: "2026-09-25", start: "13:00", end: "15:00", room: "301" },
   ]);

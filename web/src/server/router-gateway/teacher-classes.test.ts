@@ -39,8 +39,8 @@ describe("router gateway teacherClasses", () => {
       ok: true,
       isAdmin: false,
       classes: [
-        { id: 56, name: "週一 程式設計" },
-        { id: 57, name: "週三 進階班" },
+        { id: 56, name: "週一 程式設計", classSessions: [{ id: 301, name: "第 5 堂" }] },
+        { id: 57, name: "週三 進階班", classSessions: [] },
       ],
     });
     expect(router.calls[0].url).toBe("https://router.test/internal/teacher-classes");
@@ -89,6 +89,8 @@ describe("router gateway teacherClasses", () => {
       () => json({ detail: "boom" }, 500),
       () => new Response("not json"),
       () => json({ accepted: true, classes: "nope" }),
+      () => json({ ...accepted, classes: [{ id: 56, name: "x" }] }),
+      () => json({ ...accepted, classes: [{ id: 56, name: "x", class_sessions: [{ id: "301", name: "y" }] }] }),
       () => new Promise<Response>(() => {}),
     ];
     for (const answer of answers) {

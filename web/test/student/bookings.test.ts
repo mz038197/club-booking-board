@@ -11,7 +11,7 @@ const A102 = "2026-12-09_13:00-14:00_A102";
 
 beforeEach(async () => {
   app = await setupTestApp();
-  session = await createSession(app.db, { classId: 56, name: "12/09 社團教室" });
+  session = await createSession(app.db, { classId: 56, classSessionId: 789, name: "12/09 社團教室" });
   await addSlots(app.db, session.id, [
     { date: "2026-12-09", start: "13:00", end: "14:00", room: "A101" },
     { date: "2026-12-09", start: "13:00", end: "14:00", room: "A102" },
@@ -71,7 +71,7 @@ describe("POST /api/v1/bookings — 預約", () => {
   });
 
   it("refuses a 可借格 of another class's 堂課 with 400 INVALID_SLOT", async () => {
-    const other = await createSession(app.db, { classId: 57, name: "57 班" });
+    const other = await createSession(app.db, { classId: 57, classSessionId: 790, name: "57 班" });
     await addSlots(app.db, other.id, [
       { date: "2026-12-10", start: "09:00", end: "10:00", room: "C301" },
     ]);
@@ -119,7 +119,7 @@ describe("POST /api/v1/bookings — 預約", () => {
 });
 
 describe("GET /api/v1/bookings — 我的預約", () => {
-  it("lists only the calling student's 預約 in the 目前堂課", async () => {
+  it("lists only the calling student's 預約 in the 堂課 of their 課堂", async () => {
     const mine = await (await book(FAKE_KEYS.studentA, A102)).json();
     await book(FAKE_KEYS.studentB, A101);
 
@@ -143,11 +143,11 @@ describe("GET /api/v1/bookings — 我的預約", () => {
     });
   });
 
-  it("does not list 預約 of an earlier 堂課", async () => {
+  it("does not list 預約 of the 堂課 of an earlier 課堂", async () => {
     await book(FAKE_KEYS.studentA, A101);
-    await createSession(app.db, { classId: 56, name: "下週" });
+    await createSession(app.db, { classId: 56, classSessionId: 791, name: "下週" });
 
-    const res = await app.request("GET", "/api/v1/bookings", { key: FAKE_KEYS.studentA });
+    const res = await app.request("GET", "/api/v1/bookings", { key: FAKE_KEYS.studentANextClassSession });
 
     expect((await res.json()).bookings).toEqual([]);
   });
@@ -198,11 +198,11 @@ describe("DELETE /api/v1/bookings/:id — 取消我的預約", () => {
     expect(res.status).toBe(404);
   });
 
-  it("answers 404 NOT_FOUND for a 預約 of an earlier 堂課", async () => {
+  it("answers 404 NOT_FOUND for a 預約 of the 堂課 of an earlier 課堂", async () => {
     const { booking_id } = await (await book(FAKE_KEYS.studentA, A101)).json();
-    await createSession(app.db, { classId: 56, name: "下週" });
+    await createSession(app.db, { classId: 56, classSessionId: 791, name: "下週" });
 
-    const res = await cancel(FAKE_KEYS.studentA, booking_id);
+    const res = await cancel(FAKE_KEYS.studentANextClassSession, booking_id);
 
     expect(res.status).toBe(404);
   });

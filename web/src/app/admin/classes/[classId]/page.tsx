@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { adminLogOf } from "@/server/admin-log";
 import { sessionBookingsOf } from "@/server/bookings";
@@ -8,8 +9,8 @@ import { agentBuilderSettings } from "@/server/public-urls";
 import { getDeps } from "@/server/deps";
 import { statsOf } from "@/server/live";
 import { rosterOf } from "@/server/students";
-import { managedClass } from "@/server/http/teacher-auth";
-import { boardOf, sessionById, sessionsOfClass } from "@/server/sessions";
+import { CLASS_SESSION_ENDED_NOTICE, managedClass } from "@/server/http/teacher-auth";
+import { boardOf, classSessionChoices, sessionById } from "@/server/sessions";
 import { shareLinkOf } from "@/server/share-links";
 import { requireTeacherPage } from "@/server/teacher-page";
 import { ui } from "@/app/ui";
@@ -18,7 +19,7 @@ import { LiveMode, type LiveData } from "./live-mode";
 import { ShareStep } from "./steps/share-step";
 import { PauseSwitch } from "./pause-switch";
 import { prepSteps, type SessionContext } from "./prep-steps";
-import { SessionBar } from "./session-bar";
+import { SessionBar, type ClassSessionOption } from "./session-bar";
 import { Workspace } from "./workspace";
 
 export const dynamic = "force-dynamic";
@@ -35,16 +36,17 @@ async function liveData(db: Db, sessionId: string): Promise<LiveData> {
 }
 
 /**
- * 班級頁: 堂課選單 (目前堂課, 新堂課, 切回) + the selected 堂課's workspace
- * (① 課前準備 wizard; ② 上課中). `?session=<id>` picks a 堂課;
- * default is the 目前堂課.
+ * 班級頁: 課堂選單 (the 進行中 課堂 the router lists, ADR 0007; 建立堂課 on one
+ * without a 堂課) + the selected 課堂's 堂課 workspace (① 課前準備 wizard; ② 上課中).
+ * `?class_session=<id>` picks a 課堂; default is the first one. A 課堂 that is not (or no
+ * longer) 進行中 shows 「課堂已結束」.
  */
 export default async function ClassPage({
   params,
   searchParams,
 }: {
   params: Promise<{ classId: string }>;
-  searchParams: Promise<{ session?: string | string[] }>;
+  searchParams: Promise<{ class_session?: string | string[] }>;
 }) {
   const access = await requireTeacherPage();
   const raw = (await params).classId;
@@ -66,11 +68,33 @@ export default async function ClassPage({
   const deps = await getDeps();
   const { db } = deps;
   const now = deps.now();
-  const sessions = await sessionsOfClass(db, cls.id);
-  const wanted = (await searchParams).session;
-  const picked =
-    sessions.find((s) => s.id === wanted) ?? sessions.find((s) => s.isCurrent) ?? sessions[0] ?? null;
-  const session = picked ? await sessionById(db, picked.id) : null;
+  const classSessions: ClassSessionOption[] = (await classSessionChoices(db, cls)).map((c) => ({
+    id: c.id,
+    name: c.name,
+    session: c.session ? { id: c.session.id, name: c.session.name, slotCount: c.session.slotCount } : null,
+    copySource: c.copySource,
+  }));
+  const wanted = (await searchParams).class_session;
+  // `?class_session=` as a 課堂 id; a value that is not an id matches no 課堂.
+  const wantedId = typeof wanted === "string" ? (/^\d{1,9}$/.test(wanted) ? Number(wanted) : Number.NaN) : null;
+  if (wantedId !== null && !classSessions.some((s) => s.id === wantedId)) {
+    return (
+      <>
+        <AdminHeader access={access} classId={cls.id} />
+        <main style={{ maxWidth: 720, margin: "0 auto", padding: "32px 16px" }}>
+          <div style={{ ...ui.card, display: "grid", gap: 12 }}>
+            <h1 style={{ fontSize: 18, fontWeight: 600, margin: 0 }}>{CLASS_SESSION_ENDED_NOTICE}</h1>
+            <p style={{ ...ui.muted, margin: 0 }}>這個課堂已經不是進行中，不能再操作它的堂課。</p>
+            <Link href={`/admin/classes/${cls.id}`} style={{ ...ui.buttonOutline, width: "fit-content" }}>
+              回到{cls.name}
+            </Link>
+          </div>
+        </main>
+      </>
+    );
+  }
+  const picked = classSessions.find((s) => s.id === wantedId) ?? classSessions[0] ?? null;
+  const session = picked?.session ? await sessionById(db, picked.session.id) : null;
   const h = await headers();
   const origin = `${h.get("x-forwarded-proto") ?? "http"}://${h.get("x-forwarded-host") ?? h.get("host")}`;
   const settings = agentBuilderSettings(process.env, origin);
@@ -78,7 +102,6 @@ export default async function ClassPage({
     ? {
         cls,
         session,
-        isCurrent: picked!.isCurrent,
         slots: await boardOf(db, session.id),
         agentBuilder: { settings, openApi: JSON.stringify(studentOpenApi(settings.apiBaseUrl), null, 2) },
         rosterCount: (await rosterOf(db, session.id)).length,
@@ -95,7 +118,7 @@ export default async function ClassPage({
         <SessionBar
           classId={cls.id}
           selectedId={picked?.id ?? null}
-          sessions={sessions.map((s) => ({ id: s.id, name: s.name, isCurrent: s.isCurrent, slotCount: s.slotCount }))}
+          classSessions={classSessions}
         />
         {ctx ? (
           <Workspace
@@ -106,11 +129,7 @@ export default async function ClassPage({
                 data={await liveData(db, ctx.session.id)}
                 pauseSwitch={<PauseSwitch sessionId={ctx.session.id} paused={ctx.session.paused} />}
                 shareLink={
-                  <ShareStep
-                    sessionId={ctx.session.id}
-                    isCurrent={ctx.isCurrent}
-                    expiresAt={ctx.shareLinkExpiresAt}
-                  />
+                  <ShareStep sessionId={ctx.session.id} expiresAt={ctx.shareLinkExpiresAt} />
                 }
                 monitorLink={
                   <a

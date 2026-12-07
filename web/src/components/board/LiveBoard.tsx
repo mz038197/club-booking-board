@@ -16,6 +16,7 @@ import { newlyBooked } from "@/board/live";
 import { parseSlotId } from "@/board/slotId";
 import type { BoardSnapshot, MonitorCall, MonitorRosterEntry } from "@/board/snapshot";
 import type { BoardSlot } from "@/board/types";
+import { answerMessage } from "@/client/api-answer";
 import s from "./board.module.css";
 
 /**
@@ -42,6 +43,11 @@ export type LiveBoardProps = {
   onUnauthorized?: () => void;
   /** Called (and polling stops) when the source answers 404 (the 分享連結 expired or was closed). */
   onNotFound?: () => void;
+  /**
+   * Called (and polling stops, the server message shown) when the source answers 403, e.g.
+   * CLASS_SESSION_ENDED 「課堂已結束」 for the monitor (ADR 0007).
+   */
+  onForbidden?: () => void;
 };
 
 const WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
@@ -60,6 +66,7 @@ export function LiveBoard({
   cellAction,
   onUnauthorized,
   onNotFound,
+  onForbidden,
 }: LiveBoardProps) {
   const [snap, setSnap] = useState<BoardSnapshot | null>(null);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
@@ -87,6 +94,11 @@ export function LiveBoard({
   useEffect(() => {
     notFoundRef.current = onNotFound;
   }, [onNotFound]);
+
+  const forbiddenRef = useRef(onForbidden);
+  useEffect(() => {
+    forbiddenRef.current = onForbidden;
+  }, [onForbidden]);
 
   useEffect(() => {
     let stopped = false;
@@ -148,6 +160,13 @@ export function LiveBoard({
         if (res.status === 404 && notFoundRef.current) {
           setError("這個分享連結已失效");
           notFoundRef.current();
+          return;
+        }
+        if (res.status === 403 && forbiddenRef.current) {
+          const message = await answerMessage(res, "沒有權限查看這個看板");
+          if (stopped) return;
+          setError(message);
+          forbiddenRef.current();
           return;
         }
         if (!res.ok) throw new Error(`HTTP ${res.status}`);

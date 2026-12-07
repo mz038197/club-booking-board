@@ -69,7 +69,7 @@ describe("teacher login through the router", () => {
     expect(await me.json()).toEqual({
       teacher: { user_id: 42, display_name: "林老師" },
       is_admin: false,
-      classes: [{ id: 56, name: "週一 程式設計" }],
+      classes: [{ id: 56, name: "週一 程式設計", class_sessions: [{ id: 789, name: "第 5 堂" }] }],
     });
   });
 

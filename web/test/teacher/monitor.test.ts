@@ -16,9 +16,9 @@ const { teacher, otherTeacher, admin } = FAKE_TEACHERS;
 const SLOT_301 = "2026-12-16_12:10-13:00_301";
 const SLOT_302 = "2026-12-16_12:10-13:00_302";
 
-/** 班級 56 (林老師) with a 目前堂課 of two 可借格. */
+/** 班級 56 (林老師): the 堂課 of 課堂 789, with two 可借格. */
 async function classWithSession() {
-  const session = await createSession(app.db, { classId: 56, name: "12/16 第一堂" });
+  const session = await createSession(app.db, { classId: 56, classSessionId: 789, name: "12/16 第一堂" });
   await addSlots(app.db, session.id, [
     { date: "2026-12-16", start: "12:10", end: "13:00", room: "301" },
     { date: "2026-12-16", start: "12:10", end: "13:00", room: "302" },

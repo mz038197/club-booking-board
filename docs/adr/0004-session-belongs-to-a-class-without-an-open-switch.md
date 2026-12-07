@@ -1,6 +1,6 @@
 # 堂課掛在 router 班級下，沒有「開放預約」開關
 
-狀態：proposed。
+狀態：superseded，由 [0007](0007-session-belongs-to-a-router-class-session.md) 取代。
 
 學生的課堂金鑰只說明他屬於哪個班級、哪次上課，所以每個堂課屬於一個 router 班級，每個班級有一個目前堂課（新建即成為目前堂課，教師可切回舊的）。學生不指名堂課，一律進入自己班級的目前堂課；Agent 不必知道堂課 id，也就不會填錯。
 

@@ -10,6 +10,7 @@ import { getDeps } from "@/server/deps";
 import { statsOf } from "@/server/live";
 import { rosterOf } from "@/server/students";
 import { CLASS_SESSION_ENDED_NOTICE, managedClass } from "@/server/http/teacher-auth";
+import { CLASS_SESSION_READ_ONLY_NOTICE } from "@/client/api-answer";
 import { arrangeClassSessions } from "@/server/class-session-order";
 import { boardOf, classSessionChoices, sessionById } from "@/server/sessions";
 import { shareLinkOf } from "@/server/share-links";
@@ -40,7 +41,9 @@ async function liveData(db: Db, sessionId: string): Promise<LiveData> {
  * 班級頁: 課堂選單 (every 課堂 the router lists, by start time with a state tag, ADR 0008;
  * 建立堂課 on a 未開始 or 進行中 one without a 堂課) + the selected 課堂's 堂課 workspace
  * (① 課前準備 wizard; ② 上課中). `?class_session=<id>` picks a 課堂; the default is
- * `arrangeClassSessions`'s. A 課堂 that is 已結束 or no longer listed shows 「課堂已結束」.
+ * `arrangeClassSessions`'s. An 已結束 課堂 shows its 堂課 read-only under 「課堂已結束，只能檢視」:
+ * 統計, 預約, 名冊, 操作紀錄 and the 投影監看頁 link, with no edit control. A 課堂 no longer
+ * listed shows 「課堂已結束」.
  */
 export default async function ClassPage({
   params,
@@ -98,11 +101,11 @@ export default async function ClassPage({
   const selectedId = wantedId ?? arrangeClassSessions(cls.classSessions).selectedId;
   const picked = classSessions.find((s) => s.id === selectedId) ?? null;
   const ended = picked?.status === "ended";
-  const session = picked?.session && !ended ? await sessionById(db, picked.session.id) : null;
+  const session = picked?.session ? await sessionById(db, picked.session.id) : null;
   const h = await headers();
   const origin = `${h.get("x-forwarded-proto") ?? "http"}://${h.get("x-forwarded-host") ?? h.get("host")}`;
   const settings = agentBuilderSettings(process.env, origin);
-  const ctx: SessionContext | null = session
+  const ctx: SessionContext | null = session && !ended
     ? {
         cls,
         session,
@@ -125,10 +128,21 @@ export default async function ClassPage({
           classSessions={classSessions}
         />
         {ended ? (
-          <section style={{ ...ui.card, display: "grid", gap: 8 }}>
-            <h2 style={{ fontSize: 16, fontWeight: 600, margin: 0 }}>{CLASS_SESSION_ENDED_NOTICE}</h2>
-            <p style={{ ...ui.muted, margin: 0 }}>這個課堂已經結束，不能再操作它的堂課。請選擇其他課堂。</p>
+          <section style={{ ...ui.card, display: "grid", gap: 8 }} data-testid="read-only-notice">
+            <h2 style={{ fontSize: 16, fontWeight: 600, margin: 0 }}>{CLASS_SESSION_READ_ONLY_NOTICE}</h2>
+            <p style={{ ...ui.muted, margin: 0 }}>
+              {session
+                ? "你可以看這個堂課的預約、名冊和投影監看頁，但不能修改。"
+                : "這個課堂沒有堂課，也不能再建立。請選擇其他課堂。"}
+            </p>
           </section>
+        ) : null}
+        {ended && session ? (
+          <LiveMode
+            data={await liveData(db, session.id)}
+            readOnly
+            monitorLink={<MonitorLink classId={cls.id} sessionId={session.id} />}
+          />
         ) : null}
         {ctx ? (
           <Workspace
@@ -141,21 +155,25 @@ export default async function ClassPage({
                 shareLink={
                   <ShareStep sessionId={ctx.session.id} expiresAt={ctx.shareLinkExpiresAt} />
                 }
-                monitorLink={
-                  <a
-                    href={`/admin/classes/${cls.id}/monitor?session=${ctx.session.id}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    style={{ ...ui.buttonOutline, textDecoration: "none" }}
-                  >
-                    投影監看頁 ↗
-                  </a>
-                }
+                monitorLink={<MonitorLink classId={cls.id} sessionId={ctx.session.id} />}
               />
             }
           />
         ) : null}
       </main>
     </>
+  );
+}
+
+function MonitorLink({ classId, sessionId }: { classId: number; sessionId: string }) {
+  return (
+    <a
+      href={`/admin/classes/${classId}/monitor?session=${sessionId}`}
+      target="_blank"
+      rel="noreferrer"
+      style={{ ...ui.buttonOutline, textDecoration: "none" }}
+    >
+      投影監看頁 ↗
+    </a>
   );
 }

@@ -145,29 +145,34 @@ export function requireClassAccess(access: TeacherAccess, classId: number): Teac
 }
 
 /**
- * The 班級 and 課堂 of a 堂課 when its 課堂 is in this teacher's list and is 未開始 or
- * 進行中 (ADR 0007, 0008); else `null` (not their 班級, or the 課堂 is 已結束 or gone).
+ * The 班級 and 課堂 of a 堂課 when its 課堂 is in this teacher's list, in any state
+ * (ADR 0007, 0008); else `null` (not their 班級, or the 課堂 is no longer listed).
+ * `readOnly` is true for an 已結束 課堂: the teacher may look but not change anything.
  */
 export function managedClassSession(
   access: TeacherAccess,
   session: { classId: number; classSessionId: number },
-): { cls: TeacherClass; classSession: ClassSessionRef } | null {
+): { cls: TeacherClass; classSession: ClassSessionRef; readOnly: boolean } | null {
   const cls = managedClass(access, session.classId);
   const classSession = cls?.classSessions.find((s) => s.id === session.classSessionId);
-  return cls && classSession && classSession.status !== "ended" ? { cls, classSession } : null;
+  return cls && classSession ? { cls, classSession, readOnly: classSession.status === "ended" } : null;
 }
+
+/** Whether a 堂課 access is to read it (看板, 名冊, 投影監看) or to change it. */
+export type SessionAccessKind = "read" | "write";
 
 /**
  * Like `managedClassSession`, but throws 403: FORBIDDEN 「你沒有管理這個班級的權限」 when the
  * 班級 is not in the teacher's 進行中 list; CLASS_SESSION_ENDED 「課堂已結束」 when the 班級 is
- * but its 課堂 is 已結束 or no longer listed (ADR 0007, 0008).
+ * but its 課堂 is no longer listed, or is 已結束 and `kind` is "write" (ADR 0007, 0008).
  */
 export function requireSessionAccess(
   access: TeacherAccess,
   session: { classId: number; classSessionId: number },
-): { cls: TeacherClass; classSession: ClassSessionRef } {
+  kind: SessionAccessKind,
+): { cls: TeacherClass; classSession: ClassSessionRef; readOnly: boolean } {
   const found = managedClassSession(access, session);
-  if (found) return found;
+  if (found && !(found.readOnly && kind === "write")) return found;
   if (!managedClass(access, session.classId)) throw new ApiError(403, "FORBIDDEN", NOT_YOUR_CLASS_NOTICE);
   throw new ApiError(403, "CLASS_SESSION_ENDED", CLASS_SESSION_ENDED_NOTICE);
 }

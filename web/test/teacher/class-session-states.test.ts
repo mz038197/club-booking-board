@@ -8,7 +8,8 @@ import {
 } from "@/server/router-gateway/fake";
 import type { RouterGateway, Teacher } from "@/server/router-gateway";
 import { createSession } from "@/server/sessions";
-import { setupTestApp, type TestApp } from "../helpers/app";
+import { createShareLink } from "@/server/share-links";
+import { setupTestApp, TEST_NOW, type TestApp } from "../helpers/app";
 import { teacherCookie } from "../helpers/teacher";
 
 /**
@@ -133,12 +134,48 @@ describe("an 已結束 課堂", () => {
     }
   });
 
-  it("refuses changes to its 堂課 with 403 CLASS_SESSION_ENDED", async () => {
+  it("lets the teacher read its 堂課: 看板, 名冊, 投影監看 and the rest", async () => {
     const session = await createSession(app.db, { classId: 56, classSessionId: ENDED, name: "上週" });
 
-    const res = await call("PUT", `/api/teacher/sessions/${session.id}/rules`, { per_student_limit: 2 });
+    for (const path of ["", "/monitor", "/roster", "/bookings", "/stats", "/admin-log", "/api-calls", "/share-link"]) {
+      const res = await call("GET", `/api/teacher/sessions/${session.id}${path}`);
+      expect(res.status, path).toBe(200);
+    }
+  });
 
-    expect(res.status).toBe(403);
-    expect((await res.json()).code).toBe("CLASS_SESSION_ENDED");
+  it("refuses every teacher write to its 堂課 with 403 CLASS_SESSION_ENDED 「課堂已結束」", async () => {
+    const session = await createSession(app.db, { classId: 56, classSessionId: ENDED, name: "上週" });
+    const base = `/api/teacher/sessions/${session.id}`;
+    const slot = encodeURIComponent(SLOT);
+    const writes: [string, string, unknown?][] = [
+      ["PUT", `${base}/slots`, { slots: [{ date: "2026-12-23", start: "12:10", end: "13:00", room: "301" }] }],
+      ["POST", `${base}/slots/generate`, {}],
+      ["DELETE", `${base}/slots/${slot}`],
+      ["PUT", `${base}/slots/${slot}/hold`, { name: "吉他社" }],
+      ["DELETE", `${base}/slots/${slot}/hold`],
+      ["DELETE", `${base}/slots/${slot}/poster`],
+      ["DELETE", `${base}/bookings/00000000-0000-4000-8000-000000000000`],
+      ["PUT", `${base}/rules`, { per_student_limit: 2 }],
+      ["PATCH", `${base}/display-settings`, { mask_names: true }],
+      ["PUT", `${base}/pause`, { paused: true }],
+      ["POST", `${base}/reset`, {}],
+      ["POST", `${base}/share-link`],
+      ["DELETE", `${base}/share-link`],
+    ];
+
+    for (const [method, path, body] of writes) {
+      const res = await call(method, path, body);
+      expect(res.status, `${method} ${path}`).toBe(403);
+      expect(await res.json(), `${method} ${path}`).toEqual({ code: "CLASS_SESSION_ENDED", message: "課堂已結束" });
+    }
+  });
+
+  it("keeps a 分享連結 made before the end invalid", async () => {
+    const session = await createSession(app.db, { classId: 56, classSessionId: ENDED, name: "上週" });
+    const { token } = await createShareLink(app.db, session.id, TEST_NOW);
+
+    const res = await app.request("GET", `/api/share/${token}`);
+
+    expect(res.status).toBe(404);
   });
 });

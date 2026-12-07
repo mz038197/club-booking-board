@@ -1,6 +1,6 @@
 # club-booking-board
 
-社團教室出借看板：學生打造會借教室的 Agent，以課堂金鑰呼叫 API 或 MCP 預約可借格；教師在後台開堂課、監看投影看板。用語見 [`CONTEXT.md`](CONTEXT.md)，決策見 [`docs/adr/`](docs/adr/)，v2 規格見 issue #14（原始產品規格：[`docs/specs/club-classroom-booking-v1.md`](docs/specs/club-classroom-booking-v1.md)）。
+社團教室出借看板：學生打造會借教室的 Agent，以課堂金鑰呼叫 API 或 MCP 預約可借格；教師在後台開堂課、監看投影看板。用語見 [`GLOSSARY.md`](GLOSSARY.md)，決策見 [`docs/adr/`](docs/adr/)，v2 規格見 issue #14（原始產品規格：[`docs/specs/club-classroom-booking-v1.md`](docs/specs/club-classroom-booking-v1.md)）。
 
 正式站：https://club.vanscoding.com
 
@@ -11,7 +11,7 @@
 | `web/` | Next.js App Router：首頁、教師後台、投影看板、分享連結、學生 API `/api/v1` |
 | `web/db/migrations/` | Postgres schema（正式站在 Supabase） |
 | `docs/` | 規格、ADR 與 agent 文件 |
-| `.agents/skills/` | Cursor 工程 skills |
+| `.agents/skills/` | 本 repo 專用的 skills（共用 skills 在 Home Repo） |
 
 身分一律來自 router（ai.vanscoding.com）：教師以 Google 經 router 登入，學生用自己的課堂金鑰（ADR 0003）。
 
@@ -63,4 +63,4 @@ Run migrations against the database yourself before merging a change that adds o
 
 ## Agent skills
 
-This repo installs [Matt Pocock's engineering skills](https://github.com/mattpocock/skills) for Cursor under `.agents/skills`, locked in `skills-lock.json`.
+The shared engineering skills live in the Home Repo. This repo keeps only its own skills: `design-system` (in `.agents/skills` and `.claude/skills`) and `resolving-merge-conflicts` (in `.agents/skills`, locked in `skills-lock.json`). Issues and specs live in Jira; see `docs/agents/issue-tracker.md`.

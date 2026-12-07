@@ -4,12 +4,12 @@
 
 ### Issue tracker
 
-Issues live in this repo's GitHub Issues (`gh`). See `docs/agents/issue-tracker.md`.
+Issues and specs live in Jira, in the default project of your `jira init`, used through the `jira` CLI, with the label `club-booking-board`. Code and pull requests stay on GitHub. Older issues stay in GitHub Issues. When you start or finish a ticket, move its status as in **Ticket lifecycle**. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
-Default triage roles: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+Five canonical labels, each string equal to its role name. See `docs/agents/triage-labels.md`.
 
 ### Domain docs
 
-Single-context: `CONTEXT.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+Single-context: one root `GLOSSARY.md` and `docs/adr/`. See `docs/agents/domain.md`.

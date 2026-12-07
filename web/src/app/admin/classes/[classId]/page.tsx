@@ -9,7 +9,7 @@ import { getDeps } from "@/server/deps";
 import { statsOf } from "@/server/live";
 import { rosterOf } from "@/server/students";
 import { managedClass } from "@/server/http/teacher-auth";
-import { boardOf, sessionById, sessionsOfClassSessions } from "@/server/sessions";
+import { boardOf, classSessionChoices, sessionById } from "@/server/sessions";
 import { shareLinkOf } from "@/server/share-links";
 import { requireTeacherPage } from "@/server/teacher-page";
 import { ui } from "@/app/ui";
@@ -66,11 +66,12 @@ export default async function ClassPage({
   const deps = await getDeps();
   const { db } = deps;
   const now = deps.now();
-  const made = await sessionsOfClassSessions(db, cls.classSessions.map((s) => s.id));
-  const classSessions: ClassSessionOption[] = cls.classSessions.map((cs) => {
-    const s = made.find((x) => x.classSessionId === cs.id);
-    return { id: cs.id, name: cs.name, session: s ? { id: s.id, name: s.name, slotCount: s.slotCount } : null };
-  });
+  const classSessions: ClassSessionOption[] = (await classSessionChoices(db, cls)).map((c) => ({
+    id: c.id,
+    name: c.name,
+    session: c.session ? { id: c.session.id, name: c.session.name, slotCount: c.session.slotCount } : null,
+    copySource: c.copySource,
+  }));
   const wanted = (await searchParams).class_session;
   const picked = classSessions.find((s) => String(s.id) === wanted) ?? classSessions[0] ?? null;
   const session = picked?.session ? await sessionById(db, picked.session.id) : null;

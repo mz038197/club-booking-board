@@ -10,9 +10,11 @@ export type ClassSessionOption = {
   id: number;
   name: string;
   session: { id: string; name: string; slotCount: number } | null;
+  /** The 堂課 that 複製堂課 would copy (null when there is none). */
+  copySource: { id: string; name: string } | null;
 };
 
-/** 課堂選單 (進行中 課堂 only, ADR 0007) + 建立堂課 on a 課堂 that has none. */
+/** 課堂選單 (進行中 課堂 only, ADR 0007) + 建立堂課 or 複製堂課 on a 課堂 that has none. */
 export function SessionBar({
   classId,
   classSessions,
@@ -67,7 +69,9 @@ export function SessionBar({
 function NewSessionForm({ classId, classSession }: { classId: number; classSession: ClassSessionOption }) {
   const router = useRouter();
   const [name, setName] = useState(classSession.name);
+  const [copy, setCopy] = useState(false);
   const [busy, setBusy] = useState(false);
+  const source = classSession.copySource;
   const [error, setError] = useState<string | null>(null);
 
   async function submit(e: React.FormEvent) {
@@ -78,6 +82,7 @@ function NewSessionForm({ classId, classSession }: { classId: number; classSessi
       await teacherApi("POST", `/api/teacher/classes/${classId}/sessions`, {
         class_session_id: classSession.id,
         name,
+        ...(copy && source ? { copy_previous: true } : {}),
       });
       router.refresh();
     } catch (err) {
@@ -101,10 +106,31 @@ function NewSessionForm({ classId, classSession }: { classId: number; classSessi
           style={ui.input}
         />
       </label>
+      {source ? (
+        <fieldset style={{ display: "grid", gap: 4, border: "none", padding: 0, margin: 0 }}>
+          <legend style={ui.label}>開始方式</legend>
+          <label>
+            <input type="radio" name="start" checked={!copy} onChange={() => setCopy(false)} /> 從空的堂課開始
+          </label>
+          <label>
+            <input type="radio" name="start" checked={copy} onChange={() => setCopy(true)} />{" "}
+            從上一個課堂複製「{source.name}」
+          </label>
+          {copy ? (
+            <p style={{ ...ui.muted, margin: 0 }}>
+              複製可借清單、預約規則、顯示設定與教師保留；不複製預約、海報與名冊。複製以後兩個堂課互不影響。
+            </p>
+          ) : null}
+        </fieldset>
+      ) : (
+        <p style={{ ...ui.muted, margin: 0 }}>
+          這個班級之前的課堂沒有堂課，所以不能複製。請從空的堂課開始。
+        </p>
+      )}
       {error ? <p style={{ ...ui.alert, margin: 0 }}>{error}</p> : null}
       <div>
         <button type="submit" disabled={busy} style={ui.buttonPrimary}>
-          {busy ? "建立中…" : "建立堂課"}
+          {busy ? (copy ? "複製中…" : "建立中…") : copy ? "複製堂課" : "建立堂課"}
         </button>
       </div>
     </form>

@@ -1,0 +1,243 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  FAKE_KEYS,
+  FAKE_NEXT_CLASS_SESSION_ID,
+  FAKE_TEACHERS,
+  createFakeGateway,
+} from "@/server/router-gateway/fake";
+import type { RouterGateway } from "@/server/router-gateway";
+import type { Db } from "@/server/db";
+import { copySession, createSession } from "@/server/sessions";
+import { setupTestApp, type TestApp } from "../helpers/app";
+import { teacherCookie } from "../helpers/teacher";
+
+/**
+ * 複製堂課 (ADR 0007): 班級 56 has two 進行中 課堂 here — 789 「第 5 堂」 (the earlier one,
+ * FAKE_KEYS.studentA) and 791 「第 6 堂」 (the later one, FAKE_KEYS.studentANextClassSession).
+ */
+let app: TestApp;
+
+const { teacher } = FAKE_TEACHERS;
+const asTeacher = () => ({ cookies: teacherCookie(app, teacher) });
+const NEXT = FAKE_NEXT_CLASS_SESSION_ID;
+
+const A101 = "2026-12-16_12:10-13:00_A101";
+const A102 = "2026-12-16_12:10-13:00_A102";
+const A103 = "2026-12-16_12:10-13:00_A103";
+const POSTER = { title: "吉他社迎新", body: "歡迎大家來吉他社玩，自備撥片，現場有老師帶大家彈第一首歌！" };
+
+function twoClassSessionsGateway(): RouterGateway {
+  const fake = createFakeGateway({});
+  return {
+    ...fake,
+    async teacherClasses(userId) {
+      const answer = await fake.teacherClasses(userId);
+      if (!answer.ok) return answer;
+      return {
+        ...answer,
+        classes: answer.classes.map((c) =>
+          c.id === 56 ? { ...c, classSessions: [...c.classSessions, { id: NEXT, name: "第 6 堂" }] } : c,
+        ),
+      };
+    },
+  };
+}
+
+beforeEach(async () => {
+  app = await setupTestApp({ gateway: twoClassSessionsGateway() });
+});
+afterEach(async () => {
+  await app.close();
+});
+
+async function post(path: string, body: unknown, method = "POST") {
+  return app.request(method, path, { ...asTeacher(), body });
+}
+
+async function makeSession(classSessionId: number, extra: Record<string, unknown> = {}) {
+  const res = await post("/api/teacher/classes/56/sessions", { class_session_id: classSessionId, ...extra });
+  return res;
+}
+
+/** The earlier 課堂's 堂課: 3 可借格, A102 保留「社團幹部」, rules 2, 遮蔽名稱 on; studentA books A101 with a 海報. */
+async function makeSource(): Promise<string> {
+  const res = await makeSession(789, { name: "第 5 堂的堂課" });
+  expect(res.status).toBe(201);
+  const id = (await res.json()).session.id as string;
+  const slots = await app.request("PUT", `/api/teacher/sessions/${id}/slots`, { ...asTeacher(), body: {
+    slots: [
+      { date: "2026-12-16", start: "12:10", end: "13:00", room: "A101" },
+      { date: "2026-12-16", start: "12:10", end: "13:00", room: "A102" },
+      { date: "2026-12-16", start: "12:10", end: "13:00", room: "A103" },
+    ],
+  } });
+  expect(slots.status).toBeLessThan(300);
+  expect((await post(`/api/teacher/sessions/${id}/slots/${encodeURIComponent(A102)}/hold`, { name: "社團幹部" }, "PUT")).status).toBe(200);
+  expect((await post(`/api/teacher/sessions/${id}/rules`, { per_student_limit: 2 }, "PUT")).status).toBe(200);
+  expect((await post(`/api/teacher/sessions/${id}/display-settings`, { mask_names: true }, "PATCH")).status).toBe(200);
+  const booked = await app.request("POST", "/api/v1/bookings", { key: FAKE_KEYS.studentA, body: { slot_id: A101 } });
+  expect(booked.status).toBe(201);
+  const bookingId = (await booked.json()).booking_id as string;
+  const pinned = await app.request("POST", `/api/v1/bookings/${bookingId}/poster`, { key: FAKE_KEYS.studentA, body: POSTER });
+  expect(pinned.status).toBe(200);
+  return id;
+}
+
+async function copyInto(classSessionId: number, extra: Record<string, unknown> = {}) {
+  return makeSession(classSessionId, { copy_previous: true, ...extra });
+}
+
+async function sessionDetail(id: string) {
+  const res = await app.request("GET", `/api/teacher/sessions/${id}`, asTeacher());
+  expect(res.status).toBe(200);
+  return res.json();
+}
+
+describe("POST /api/teacher/classes/:classId/sessions with copy_previous — 複製堂課", () => {
+  it("copies the 可借清單, 保留, rules and 顯示設定 of the previous 課堂's 堂課", async () => {
+    await makeSource();
+
+    const res = await copyInto(NEXT, { name: "第 6 堂的堂課" });
+
+    expect(res.status).toBe(201);
+    const made = (await res.json()).session;
+    expect(made).toMatchObject({ class_session_id: NEXT, name: "第 6 堂的堂課" });
+    const detail = await sessionDetail(made.id);
+    expect(detail.session.per_student_limit).toBe(2);
+    expect(detail.slots).toEqual([
+      { slot_id: A101, date: "2026-12-16", start: "12:10", end: "13:00", room: "A101", status: "open" },
+      { slot_id: A102, date: "2026-12-16", start: "12:10", end: "13:00", room: "A102", status: "booked", booked_by: "社團幹部" },
+      { slot_id: A103, date: "2026-12-16", start: "12:10", end: "13:00", room: "A103", status: "open" },
+    ]);
+    const display = await app.request("GET", `/api/teacher/sessions/${made.id}/monitor`, asTeacher());
+    expect(display.status).toBe(200);
+    expect((await display.json()).settings).toEqual({ mask_names: true, auto_follow: false });
+  });
+});
+
+describe("複製堂課 leaves the source's 預約 behind and keeps the two 堂課 apart", () => {
+  it("brings no 預約, 海報, 名冊 or 暫停", async () => {
+    const source = await makeSource();
+    expect((await post(`/api/teacher/sessions/${source}/pause`, { paused: true }, "PUT")).status).toBe(200);
+
+    const made = (await (await copyInto(NEXT)).json()).session;
+
+    const bookings = await app.request("GET", `/api/teacher/sessions/${made.id}/bookings`, asTeacher());
+    expect(await bookings.json()).toEqual({ bookings: [] });
+    const roster = await app.request("GET", `/api/teacher/sessions/${made.id}/roster`, asTeacher());
+    expect(await roster.json()).toEqual({ students: [] });
+    expect((await sessionDetail(made.id)).session.paused).toBe(false);
+    const monitor = await app.request("GET", `/api/teacher/sessions/${made.id}/monitor`, asTeacher());
+    const slots = (await monitor.json()).slots as Record<string, unknown>[];
+    expect(slots.some((s) => "poster" in s)).toBe(false);
+    // The student of the later 課堂 sees A101 open: the source's 預約 stayed there.
+    const studentView = await app.request("GET", "/api/v1/slots", { key: FAKE_KEYS.studentANextClassSession });
+    expect(studentView.status).toBe(200);
+    const a101 = ((await studentView.json()).slots as { slot_id: string; status: string }[]).find((s) => s.slot_id === A101);
+    expect(a101?.status).toBe("open");
+  });
+
+  it("changes to the copy's 可借清單 or 保留 do not reach the source, and the other way round", async () => {
+    const source = await makeSource();
+    const made = (await (await copyInto(NEXT)).json()).session;
+
+    const holdOf = (id: string, slot: string) =>
+      `/api/teacher/sessions/${id}/slots/${encodeURIComponent(slot)}/hold`;
+    expect((await app.request("DELETE", holdOf(made.id, A102), asTeacher())).status).toBe(204);
+    expect((await app.request("DELETE", `/api/teacher/sessions/${made.id}/slots/${encodeURIComponent(A103)}`, asTeacher())).status).toBeLessThan(300);
+    expect((await post(holdOf(source, A103), { name: "熱舞社" }, "PUT")).status).toBe(200);
+
+    const sourceSlots = (await sessionDetail(source)).slots as Record<string, unknown>[];
+    expect(sourceSlots.map((s) => [s.slot_id, s.status, s.booked_by])).toEqual([
+      [A101, "booked", "07王小明"],
+      [A102, "booked", "社團幹部"],
+      [A103, "booked", "熱舞社"],
+    ]);
+    const copySlots = (await sessionDetail(made.id)).slots as Record<string, unknown>[];
+    expect(copySlots.map((s) => [s.slot_id, s.status])).toEqual([
+      [A101, "open"],
+      [A102, "open"],
+    ]);
+  });
+});
+
+describe("which 堂課 複製堂課 copies", () => {
+  it("takes the latest earlier 課堂 of the same 班級 that has a 堂課", async () => {
+    await createSession(app.db, { classId: 56, classSessionId: 700, name: "更早的堂課" });
+    await createSession(app.db, { classId: 57, classSessionId: 790, name: "別班的堂課" });
+    await createSession(app.db, { classId: 56, classSessionId: 795, name: "之後的堂課" });
+    await makeSource();
+
+    const list = await app.request("GET", "/api/teacher/classes/56/sessions", asTeacher());
+    const next = ((await list.json()).class_sessions as { id: number; copy_source: unknown }[]).find((s) => s.id === NEXT);
+    expect(next?.copy_source).toEqual({ id: expect.any(String), name: "第 5 堂的堂課" });
+
+    const made = (await (await copyInto(NEXT)).json()).session;
+    expect((await sessionDetail(made.id)).slots).toHaveLength(3);
+  });
+
+  it("offers no source when no earlier 課堂 has a 堂課, and refuses the copy with 400 without making a 堂課", async () => {
+    await createSession(app.db, { classId: 57, classSessionId: 700, name: "別班的堂課" });
+
+    const list = await app.request("GET", "/api/teacher/classes/56/sessions", asTeacher());
+    expect(((await list.json()).class_sessions as { copy_source: unknown }[]).map((s) => s.copy_source)).toEqual([
+      null,
+      null,
+    ]);
+
+    const res = await copyInto(789);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ code: "INVALID_REQUEST", message: "這個班級在這個課堂之前沒有可複製的堂課" });
+    expect((await app.request("GET", "/api/v1/slots", { key: FAKE_KEYS.studentA })).status).toBe(403);
+  });
+
+  it("answers 409 CONFLICT when the 課堂 already has a 堂課, and keeps that 堂課 as it is", async () => {
+    await makeSource();
+    const first = (await (await makeSession(NEXT, { name: "自己建的" })).json()).session;
+
+    const res = await copyInto(NEXT);
+
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe("CONFLICT");
+    const detail = await sessionDetail(first.id);
+    expect(detail.session.name).toBe("自己建的");
+    expect(detail.slots).toEqual([]);
+  });
+
+  it("answers 400 INVALID_REQUEST when copy_previous is not a boolean", async () => {
+    await makeSource();
+    const res = await copyInto(NEXT, { copy_previous: "yes" });
+    expect(res.status).toBe(400);
+    expect((await res.json()).code).toBe("INVALID_REQUEST");
+  });
+});
+
+describe("複製堂課 is one transaction", () => {
+  /** A Db whose transactions fail on the step that copies the 教師保留. */
+  function failingOnHolds(db: Db): Db {
+    const wrap = (inner: Db): Db => ({
+      ...inner,
+      async query(sql, params) {
+        if (/INSERT INTO slot_holds/.test(sql)) throw new Error("disk full");
+        return inner.query(sql, params);
+      },
+      transaction: (fn) => inner.transaction((tx) => fn(wrap(tx))),
+    });
+    return wrap(db);
+  }
+
+  it("leaves no half 堂課 when a step fails, and the 課堂 can still get a 堂課", async () => {
+    await makeSource();
+
+    await expect(
+      copySession(failingOnHolds(app.db), { classId: 56, classSessionId: NEXT, name: "第 6 堂", now: new Date() }),
+    ).rejects.toThrow("disk full");
+
+    const list = await app.request("GET", "/api/teacher/classes/56/sessions", asTeacher());
+    const next = ((await list.json()).class_sessions as { id: number; session: unknown }[]).find((s) => s.id === NEXT);
+    expect(next?.session).toBeNull();
+    const retry = await copyInto(NEXT);
+    expect(retry.status).toBe(201);
+    expect((await sessionDetail((await retry.json()).session.id)).slots).toHaveLength(3);
+  });
+});

@@ -90,6 +90,69 @@ export async function createSession(
   return toSession(row);
 }
 
+/**
+ * The `sessions` columns 複製堂課 takes from the source: 預約規則 and 投影顯示設定.
+ * 暫停 is not copied. Add a new rule or display column here.
+ */
+const COPIED_SETTING_COLUMNS = ["per_student_limit", "mask_names", "auto_follow"] as const;
+
+export const NO_COPY_SOURCE_NOTICE = "這個班級在這個課堂之前沒有可複製的堂課";
+
+/**
+ * The 堂課 that 複製堂課 into `classSessionId` takes from: the 堂課 of the latest 課堂 of
+ * the same 班級 before it. The router gives 課堂 ids in creation order, so 「before」 is a
+ * smaller id. `null` when there is none.
+ */
+export async function copySourceFor(
+  db: Db,
+  input: { classId: number; classSessionId: number },
+): Promise<Session | null> {
+  const [row] = await db.query<SessionRow>(
+    `SELECT ${sessionCols()} FROM sessions
+      WHERE class_id = $1 AND class_session_id < $2
+      ORDER BY class_session_id DESC LIMIT 1`,
+    [input.classId, input.classSessionId],
+  );
+  return row ? toSession(row) : null;
+}
+
+/**
+ * 複製堂課 (ADR 0007): creates the 堂課 of a 課堂 from the 堂課 of the previous 課堂 of
+ * the same 班級 (`copySourceFor`). It takes the 可借清單, 教師保留, 預約規則 and
+ * 投影顯示設定; never the 預約, 海報, 名冊 or 暫停. The two 堂課 share no rows.
+ * All in one transaction. The caller checks that the 課堂 is 進行中 and belongs to `classId`.
+ * Throws 400 INVALID_REQUEST when there is no source, 409 CONFLICT when the 課堂 already has a 堂課.
+ */
+export async function copySession(
+  db: Db,
+  input: { classId: number; classSessionId: number; name: string; now: Date },
+): Promise<Session> {
+  return db.transaction(async (tx) => {
+    const source = await copySourceFor(tx, input);
+    if (!source) throw new ApiError(400, "INVALID_REQUEST", NO_COPY_SOURCE_NOTICE);
+    const cols = COPIED_SETTING_COLUMNS.join(", ");
+    const [row] = await tx.query<SessionRow>(
+      `INSERT INTO sessions (class_id, class_session_id, name, ${cols})
+       SELECT $1, $2, $3, ${cols} FROM sessions WHERE id = $4
+       ON CONFLICT (class_session_id) DO NOTHING
+       RETURNING ${sessionCols()}`,
+      [input.classId, input.classSessionId, input.name, source.id],
+    );
+    if (!row) throw new ApiError(409, "CONFLICT", SESSION_EXISTS_NOTICE);
+    await tx.query(
+      `INSERT INTO slots (session_id, slot_id, date, start_time, end_time, room)
+       SELECT $1, slot_id, date, start_time, end_time, room FROM slots WHERE session_id = $2`,
+      [row.id, source.id],
+    );
+    await tx.query(
+      `INSERT INTO slot_holds (session_id, slot_id, name, created_at)
+       SELECT $1, slot_id, name, $3 FROM slot_holds WHERE session_id = $2`,
+      [row.id, source.id, input.now],
+    );
+    return toSession(row);
+  });
+}
+
 /** 暫停／恢復 a 堂課's 預約 and 取消 (queries are unaffected). */
 export async function setPaused(db: Db, sessionId: string, paused: boolean): Promise<void> {
   await db.query(`UPDATE sessions SET paused = $2 WHERE id = $1`, [sessionId, paused]);
@@ -144,6 +207,35 @@ export async function sessionsOfClassSessions(db: Db, classSessionIds: number[])
     name: r.name,
     slotCount: Number(r.slot_count),
   }));
+}
+
+/** A 進行中 課堂 of a 班級 with its 堂課, and for a 課堂 without one, the 複製堂課 source. */
+export type ClassSessionChoice = {
+  id: number;
+  name: string;
+  session: SessionSummary | null;
+  /** The 堂課 that 複製堂課 would copy; `null` when the 課堂 has a 堂課 or there is no source. */
+  copySource: { id: string; name: string } | null;
+};
+
+/** The 進行中 課堂 of a 班級 (in the router's order), each with its 堂課 or its 複製堂課 source. */
+export async function classSessionChoices(
+  db: Db,
+  cls: { id: number; classSessions: { id: number; name: string }[] },
+): Promise<ClassSessionChoice[]> {
+  const made = await sessionsOfClassSessions(db, cls.classSessions.map((s) => s.id));
+  return Promise.all(
+    cls.classSessions.map(async (cs) => {
+      const session = made.find((s) => s.classSessionId === cs.id) ?? null;
+      const source = session ? null : await copySourceFor(db, { classId: cls.id, classSessionId: cs.id });
+      return {
+        id: cs.id,
+        name: cs.name,
+        session,
+        copySource: source ? { id: source.id, name: source.name } : null,
+      };
+    }),
+  );
 }
 
 /** Adds 可借格 to a 堂課, skipping ones it already has. */

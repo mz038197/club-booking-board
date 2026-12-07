@@ -9,6 +9,7 @@ import {
   UNAVAILABLE_NOTICE,
   keyPrefix,
   type ClassSessionRef,
+  type ClassSessionStatus,
   type RefusalReason,
   type RouterGateway,
   type Student,
@@ -21,10 +22,13 @@ import {
 const KEY_CHECK_PATH = "/internal/key-check";
 /** See test/fixtures/router/teacher-classes/README.md. */
 const TEACHER_CLASSES_PATH = "/internal/teacher-classes";
+/** See test/fixtures/router/class-session-status/README.md. */
+const CLASS_SESSION_STATUS_PATH = "/internal/class-session-status";
 const AUTHORIZE_PATH = "/oauth/authorize";
 const DISCOVERY_PATH = "/.well-known/openid-configuration";
 const PASS_CACHE_MS = 60_000;
 const CLASSES_CACHE_MS = 60_000;
+const STATUS_CACHE_MS = 60_000;
 const DEFAULT_TIMEOUT_MS = 3_000;
 const ROUTER_REASONS: readonly RefusalReason[] = ["invalid", "disabled", "not_started", "expired"];
 
@@ -59,6 +63,8 @@ export function createRouterGateway(options: RouterGatewayOptions): RouterGatewa
   const passes = new Map<string, { student: Student; until: number }>();
   // user id -> answered class lookup and expiry.
   const classLookups = new Map<number, { answer: TeacherClasses; until: number }>();
+  // 課堂 id -> answered status and expiry.
+  const statuses = new Map<number, { answer: ClassSessionStatus; until: number }>();
 
   /** One router request; the whole exchange (headers and body) must finish within the timeout. */
   async function exchange(url: string, init: RequestInit): Promise<Exchange> {
@@ -118,6 +124,17 @@ export function createRouterGateway(options: RouterGatewayOptions): RouterGatewa
     return readClasses(outcome.text) ?? unavailable("unreadable answer");
   }
 
+  async function askStatus(classSessionId: number): Promise<ClassSessionStatus> {
+    const unavailable = (cause: string): ClassSessionStatus => {
+      log(`[router-gateway] Class Session Status unavailable (${cause}) for 課堂 ${classSessionId}`);
+      return { ok: false, reason: "unavailable" };
+    };
+    const outcome = await postService(CLASS_SESSION_STATUS_PATH, { class_session_id: classSessionId });
+    if ("failure" in outcome) return unavailable(outcome.failure);
+    if (outcome.status !== 200) return unavailable(`HTTP ${outcome.status}`);
+    return readStatus(outcome.text) ?? unavailable("unreadable answer");
+  }
+
   async function getJson(url: string): Promise<Record<string, unknown> | string> {
     const outcome = await exchange(url, { method: "GET", headers: { accept: "application/json" } });
     if ("failure" in outcome) return outcome.failure;
@@ -152,6 +169,18 @@ export function createRouterGateway(options: RouterGatewayOptions): RouterGatewa
         const t = now();
         for (const [id, entry] of classLookups) if (t >= entry.until) classLookups.delete(id);
         classLookups.set(userId, { answer, until: t + CLASSES_CACHE_MS });
+      }
+      return answer;
+    },
+
+    async classSessionStatus(classSessionId) {
+      const cached = statuses.get(classSessionId);
+      if (cached && now() < cached.until) return cached.answer;
+      const answer = await askStatus(classSessionId);
+      if (answer.ok) {
+        const t = now();
+        for (const [id, entry] of statuses) if (t >= entry.until) statuses.delete(id);
+        statuses.set(classSessionId, { answer, until: t + STATUS_CACHE_MS });
       }
       return answer;
     },
@@ -287,6 +316,13 @@ function readClasses(text: string): TeacherClasses | null {
     classes.push({ ...ref, classSessions });
   }
   return { ok: true, isAdmin: b.is_admin, classes };
+}
+
+/** Parses a Class Session Status 200 body; `null` when it does not match the contract. */
+function readStatus(text: string): ClassSessionStatus | null {
+  const b = parseObject(text);
+  if (!b || typeof b.in_progress !== "boolean") return null;
+  return { ok: true, inProgress: b.in_progress };
 }
 
 /** `{ id: integer, name: string }`, or `null`. */

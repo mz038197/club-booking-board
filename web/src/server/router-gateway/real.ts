@@ -7,9 +7,11 @@ import {
   NOT_A_STUDENT_NOTICE,
   TEACHER_OAUTH_CLIENT_ID,
   TEACHER_OAUTH_SCOPE,
+  CLASS_SESSION_STATES,
   UNAVAILABLE_NOTICE,
   keyPrefix,
   type ClassSessionRef,
+  type ClassSessionState,
   type ClassSessionStatus,
   type RefusalReason,
   type RouterGateway,
@@ -285,7 +287,7 @@ function readClasses(text: string): TeacherClasses | null {
     if (!ref || !Array.isArray(sessions)) return null;
     const classSessions: ClassSessionRef[] = [];
     for (const s of sessions as unknown[]) {
-      const session = readRef(s);
+      const session = readClassSession(s);
       if (!session) return null;
       classSessions.push(session);
     }
@@ -299,6 +301,19 @@ function readStatus(text: string): ClassSessionStatus | null {
   const b = parseObject(text);
   if (!b || typeof b.in_progress !== "boolean") return null;
   return { ok: true, inProgress: b.in_progress };
+}
+
+/**
+ * `{ id, name, session_at, status }` (router ADR 0104), or `null`. `session_at` must be a
+ * time; `status` must be one of the three states.
+ */
+function readClassSession(value: unknown): ClassSessionRef | null {
+  const ref = readRef(value);
+  if (!ref) return null;
+  const { session_at: sessionAt, status } = value as Record<string, unknown>;
+  if (typeof sessionAt !== "string" || Number.isNaN(Date.parse(sessionAt))) return null;
+  if (!(CLASS_SESSION_STATES as readonly unknown[]).includes(status)) return null;
+  return { ...ref, sessionAt, status: status as ClassSessionState };
 }
 
 /** `{ id: integer, name: string }`, or `null`. */

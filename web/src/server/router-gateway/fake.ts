@@ -20,7 +20,7 @@ export const FAKE_KEYS = {
   studentA: "vcr_sk_fake_student_56a",
   /** 班級 56, student 1235 「08李小華」 */
   studentB: "vcr_sk_fake_student_56b",
-  /** 班級 56, student 1234 「07王小明」 with the key of a later 課堂 (791, not 進行中 for the fake teachers) */
+  /** 班級 56, student 1234 「07王小明」 with the key of the next 課堂 (791, 未開始) */
   studentANextClassSession: "vcr_sk_fake_student_56a_next",
   /** 班級 57, student 2001 「01陳大文」 */
   otherClass: "vcr_sk_fake_student_57",
@@ -38,8 +38,10 @@ export const FAKE_OTHER_CLASS_ID = 57;
 /** The 進行中 課堂 of 班級 56 (FAKE_KEYS.studentA/B) and of 班級 57 (FAKE_KEYS.otherClass). */
 export const FAKE_CLASS_SESSION_ID = 789;
 export const FAKE_OTHER_CLASS_SESSION_ID = 790;
-/** A later 課堂 of 班級 56 (FAKE_KEYS.studentANextClassSession). */
+/** The next 課堂 of 班級 56, 未開始 (FAKE_KEYS.studentANextClassSession). */
 export const FAKE_NEXT_CLASS_SESSION_ID = 791;
+/** The previous 課堂 of 班級 56, 已結束. */
+export const FAKE_ENDED_CLASS_SESSION_ID = 788;
 
 export const FAKE_NOTICES = {
   disabled: "此課堂金鑰已停用",
@@ -71,16 +73,26 @@ const ANSWERS: Record<string, StudentKeyCheck> = {
   [FAKE_KEYS.unavailable]: { ok: false, reason: "unavailable", message: UNAVAILABLE_NOTICE },
 };
 
+/**
+ * The fake 班級 with their 課堂 in start-time order, as the router lists them (router ADR 0104).
+ * 班級 56 has one 課堂 in each state; its 進行中 課堂 (789) is the one the student keys use.
+ */
 export const FAKE_CLASSES: Record<"monday" | "wednesday", TeacherClass> = {
   monday: {
     id: FAKE_CLASS_ID,
     name: "週一 程式設計",
-    classSessions: [{ id: FAKE_CLASS_SESSION_ID, name: "第 5 堂" }],
+    classSessions: [
+      { id: FAKE_ENDED_CLASS_SESSION_ID, name: "第 4 堂", sessionAt: "2026-12-09T02:00:00+00:00", status: "ended" },
+      { id: FAKE_CLASS_SESSION_ID, name: "第 5 堂", sessionAt: "2026-12-16T02:00:00+00:00", status: "in_progress" },
+      { id: FAKE_NEXT_CLASS_SESSION_ID, name: "第 6 堂", sessionAt: "2026-12-23T02:00:00+00:00", status: "upcoming" },
+    ],
   },
   wednesday: {
     id: FAKE_OTHER_CLASS_ID,
     name: "週三 進階班",
-    classSessions: [{ id: FAKE_OTHER_CLASS_SESSION_ID, name: "第 2 堂" }],
+    classSessions: [
+      { id: FAKE_OTHER_CLASS_SESSION_ID, name: "第 2 堂", sessionAt: "2026-12-16T02:00:00+00:00", status: "in_progress" },
+    ],
   },
 };
 
@@ -159,7 +171,7 @@ export function createFakeGateway(env: Env): RouterGateway {
 
     async classSessionStatus(classSessionId) {
       const inProgress = Object.values(FAKE_CLASSES).some((c) =>
-        c.classSessions.some((s) => s.id === classSessionId),
+        c.classSessions.some((s) => s.id === classSessionId && s.status === "in_progress"),
       );
       return { ok: true, inProgress };
     },

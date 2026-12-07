@@ -145,8 +145,8 @@ export function requireClassAccess(access: TeacherAccess, classId: number): Teac
 }
 
 /**
- * The 班級 and 課堂 of a 堂課 when its 課堂 is in this teacher's 進行中 list
- * (ADR 0007); else `null` (not their 班級, or the 課堂 is no longer 進行中).
+ * The 班級 and 課堂 of a 堂課 when its 課堂 is in this teacher's list and is 未開始 or
+ * 進行中 (ADR 0007, 0008); else `null` (not their 班級, or the 課堂 is 已結束 or gone).
  */
 export function managedClassSession(
   access: TeacherAccess,
@@ -154,13 +154,13 @@ export function managedClassSession(
 ): { cls: TeacherClass; classSession: ClassSessionRef } | null {
   const cls = managedClass(access, session.classId);
   const classSession = cls?.classSessions.find((s) => s.id === session.classSessionId);
-  return cls && classSession ? { cls, classSession } : null;
+  return cls && classSession && classSession.status !== "ended" ? { cls, classSession } : null;
 }
 
 /**
  * Like `managedClassSession`, but throws 403: FORBIDDEN 「你沒有管理這個班級的權限」 when the
  * 班級 is not in the teacher's 進行中 list; CLASS_SESSION_ENDED 「課堂已結束」 when the 班級 is
- * but its 課堂 is not (ADR 0007).
+ * but its 課堂 is 已結束 or no longer listed (ADR 0007, 0008).
  */
 export function requireSessionAccess(
   access: TeacherAccess,

@@ -1,0 +1,144 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  FAKE_CLASS_SESSION_ID,
+  FAKE_ENDED_CLASS_SESSION_ID,
+  FAKE_NEXT_CLASS_SESSION_ID,
+  FAKE_TEACHERS,
+  createFakeGateway,
+} from "@/server/router-gateway/fake";
+import type { RouterGateway, Teacher } from "@/server/router-gateway";
+import { createSession } from "@/server/sessions";
+import { setupTestApp, type TestApp } from "../helpers/app";
+import { teacherCookie } from "../helpers/teacher";
+
+/**
+ * 課堂 states (ADR 0008): 班級 56 has 788 「第 4 堂」 (已結束), 789 「第 5 堂」 (進行中) and
+ * 791 「第 6 堂」 (未開始). A teacher prepares the 堂課 of a 未開始 課堂 in full.
+ */
+let app: TestApp;
+
+const { teacher, otherTeacher } = FAKE_TEACHERS;
+const UPCOMING = FAKE_NEXT_CLASS_SESSION_ID;
+const IN_PROGRESS = FAKE_CLASS_SESSION_ID;
+const ENDED = FAKE_ENDED_CLASS_SESSION_ID;
+const SLOT = "2026-12-23_12:10-13:00_301";
+
+const call = (method: string, path: string, body?: unknown, who: Teacher = teacher) =>
+  app.request(method, path, { cookies: teacherCookie(app, who), body });
+
+afterEach(async () => {
+  await app.close();
+});
+
+describe("GET /api/teacher/classes/:classId/sessions — every 課堂 with its state", () => {
+  it("lists all 課堂 with status and session_at, ordered by start time", async () => {
+    // The router answers in start-time order; this one does not, to show the order is ours.
+    const fake = createFakeGateway({});
+    const gateway: RouterGateway = {
+      ...fake,
+      async teacherClasses(userId) {
+        const answer = await fake.teacherClasses(userId);
+        if (!answer.ok) return answer;
+        return { ...answer, classes: answer.classes.map((c) => ({ ...c, classSessions: [...c.classSessions].reverse() })) };
+      },
+    };
+    app = await setupTestApp({ gateway });
+
+    const res = await call("GET", "/api/teacher/classes/56/sessions");
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      class_sessions: [
+        { id: ENDED, name: "第 4 堂", session_at: "2026-12-09T02:00:00+00:00", status: "ended", session: null, copy_source: null },
+        { id: IN_PROGRESS, name: "第 5 堂", session_at: "2026-12-16T02:00:00+00:00", status: "in_progress", session: null, copy_source: null },
+        { id: UPCOMING, name: "第 6 堂", session_at: "2026-12-23T02:00:00+00:00", status: "upcoming", session: null, copy_source: null },
+      ],
+    });
+  });
+});
+
+describe("a 未開始 課堂 — the teacher prepares its 堂課", () => {
+  beforeEach(async () => {
+    app = await setupTestApp();
+  });
+
+  async function prepare(): Promise<string> {
+    const res = await call("POST", "/api/teacher/classes/56/sessions", { class_session_id: UPCOMING, name: "下週" });
+    expect(res.status).toBe(201);
+    return (await res.json()).session.id as string;
+  }
+
+  it("makes the 堂課", async () => {
+    const res = await call("POST", "/api/teacher/classes/56/sessions", { class_session_id: UPCOMING });
+
+    expect(res.status).toBe(201);
+    expect((await res.json()).session).toMatchObject({ class_session_id: UPCOMING, name: "第 6 堂" });
+  });
+
+  it("copies the 堂課 of the 進行中 課堂 into it", async () => {
+    await createSession(app.db, { classId: 56, classSessionId: IN_PROGRESS, name: "這週" });
+
+    const res = await call("POST", "/api/teacher/classes/56/sessions", { class_session_id: UPCOMING, copy_previous: true });
+
+    expect(res.status).toBe(201);
+  });
+
+  it("edits the 可借清單, 教師保留, 預約規則 and 投影顯示設定, and reads the 看板", async () => {
+    const id = await prepare();
+
+    const slots = await call("PUT", `/api/teacher/sessions/${id}/slots`, {
+      slots: [{ date: "2026-12-23", start: "12:10", end: "13:00", room: "301" }],
+    });
+    expect(slots.status).toBe(200);
+    expect((await call("PUT", `/api/teacher/sessions/${id}/slots/${encodeURIComponent(SLOT)}/hold`, { name: "吉他社" })).status).toBe(200);
+    expect((await call("PUT", `/api/teacher/sessions/${id}/rules`, { per_student_limit: 2 })).status).toBe(200);
+    expect((await call("PATCH", `/api/teacher/sessions/${id}/display-settings`, { mask_names: true })).status).toBe(200);
+
+    const detail = await call("GET", `/api/teacher/sessions/${id}`);
+    expect(detail.status).toBe(200);
+    expect((await detail.json()).slots).toEqual([expect.objectContaining({ slot_id: SLOT, status: "booked", booked_by: "吉他社" })]);
+    expect((await call("GET", `/api/teacher/sessions/${id}/monitor`)).status).toBe(200);
+  });
+
+  it("keeps its 分享連結 invalid until the 課堂 starts", async () => {
+    const id = await prepare();
+    const made = await call("POST", `/api/teacher/sessions/${id}/share-link`);
+    expect(made.status).toBe(201);
+
+    const res = await app.request("GET", `/api/share/${(await made.json()).share_link.token}`);
+
+    expect(res.status).toBe(404);
+  });
+
+  it("still answers 不是你的班級 to a teacher who does not manage the 班級", async () => {
+    const id = await prepare();
+
+    const res = await call("GET", `/api/teacher/sessions/${id}`, undefined, otherTeacher);
+
+    expect(res.status).toBe(403);
+    expect((await res.json()).code).toBe("FORBIDDEN");
+  });
+});
+
+describe("an 已結束 課堂", () => {
+  beforeEach(async () => {
+    app = await setupTestApp();
+  });
+
+  it("refuses a new 堂課 with 403 CLASS_SESSION_ENDED 「課堂已結束」", async () => {
+    for (const body of [{ class_session_id: ENDED }, { class_session_id: ENDED, copy_previous: true }]) {
+      const res = await call("POST", "/api/teacher/classes/56/sessions", body);
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({ code: "CLASS_SESSION_ENDED", message: "課堂已結束" });
+    }
+  });
+
+  it("refuses changes to its 堂課 with 403 CLASS_SESSION_ENDED", async () => {
+    const session = await createSession(app.db, { classId: 56, classSessionId: ENDED, name: "上週" });
+
+    const res = await call("PUT", `/api/teacher/sessions/${session.id}/rules`, { per_student_limit: 2 });
+
+    expect(res.status).toBe(403);
+    expect((await res.json()).code).toBe("CLASS_SESSION_ENDED");
+  });
+});

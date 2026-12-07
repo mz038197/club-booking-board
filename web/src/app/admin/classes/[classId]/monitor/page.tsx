@@ -14,9 +14,9 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "投影監看｜社團教室出借看板" };
 
 /**
- * 投影監看頁 of a 班級: `?session=<id>` for one 堂課 of a 進行中 課堂 of the 班級;
- * without it, the 堂課 of the first 進行中 課堂 that has one. A 堂課 whose 課堂 is no
- * longer 進行中 shows 「課堂已結束」 (ADR 0007).
+ * 投影監看頁 of a 班級: `?session=<id>` for one 堂課 of a 未開始 or 進行中 課堂 of the 班級;
+ * without it, the 堂課 of the first such 課堂 (by start time) that has one. A 堂課 whose
+ * 課堂 is 已結束 or no longer listed shows 「課堂已結束」 (ADR 0007, 0008).
  */
 export default async function MonitorPage({
   params,
@@ -36,15 +36,15 @@ export default async function MonitorPage({
   let sessionId: string | null = typeof wanted === "string" ? wanted : null;
   if (sessionId === null) {
     const choices = await classSessionChoices(deps.db, cls);
-    sessionId = choices.find((c) => c.session)?.session?.id ?? null;
+    sessionId = choices.find((c) => c.session && c.status !== "ended")?.session?.id ?? null;
   }
   if (!sessionId) {
-    return <Notice title={`${cls.name}還沒有堂課`} detail="先在教師後台的進行中課堂建立堂課與可借清單。" classId={cls.id} />;
+    return <Notice title={`${cls.name}還沒有堂課`} detail="先在教師後台的未開始或進行中課堂建立堂課與可借清單。" classId={cls.id} />;
   }
   const session = isUuid(sessionId) ? await sessionById(deps.db, sessionId) : null;
   if (!session || session.classId !== cls.id) notFound();
   if (!managedClassSession(access, session)) {
-    return <Notice title={CLASS_SESSION_ENDED_NOTICE} detail="這個堂課的課堂已經不是進行中，投影監看頁停止更新。" classId={cls.id} />;
+    return <Notice title={CLASS_SESSION_ENDED_NOTICE} detail="這個堂課的課堂已經結束，投影監看頁停止更新。" classId={cls.id} />;
   }
 
   return (

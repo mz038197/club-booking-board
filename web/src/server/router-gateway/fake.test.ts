@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   FAKE_CLASS_SESSION_ID,
+  FAKE_ENDED_CLASS_SESSION_ID,
   FAKE_KEYS,
   FAKE_NEXT_CLASS_SESSION_ID,
   FAKE_OTHER_CLASS_SESSION_ID,
+  FAKE_TEACHERS,
   createFakeGateway,
 } from "./fake";
 import { gatewayFromEnv } from "./index";
@@ -21,11 +23,22 @@ describe("fake router gateway", () => {
     });
   });
 
-  it("says the 課堂 of FAKE_CLASSES are in progress, and no other", async () => {
+  it("says only the in_progress 課堂 of FAKE_CLASSES are in progress", async () => {
     const gateway = createFakeGateway({});
     expect(await gateway.classSessionStatus(FAKE_CLASS_SESSION_ID)).toEqual({ ok: true, inProgress: true });
     expect(await gateway.classSessionStatus(FAKE_OTHER_CLASS_SESSION_ID)).toEqual({ ok: true, inProgress: true });
     expect(await gateway.classSessionStatus(FAKE_NEXT_CLASS_SESSION_ID)).toEqual({ ok: true, inProgress: false });
+    expect(await gateway.classSessionStatus(FAKE_ENDED_CLASS_SESSION_ID)).toEqual({ ok: true, inProgress: false });
+    expect(await gateway.classSessionStatus(12345)).toEqual({ ok: true, inProgress: false });
+  });
+
+  it("lists a 課堂 in each of the three states for 班級 56, in start-time order", async () => {
+    const answer = await createFakeGateway({}).teacherClasses(FAKE_TEACHERS.teacher.userId);
+    expect(answer.ok && answer.classes[0].classSessions.map((s) => [s.id, s.status])).toEqual([
+      [FAKE_ENDED_CLASS_SESSION_ID, "ended"],
+      [FAKE_CLASS_SESSION_ID, "in_progress"],
+      [FAKE_NEXT_CLASS_SESSION_ID, "upcoming"],
+    ]);
   });
 
   it.each([

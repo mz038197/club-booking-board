@@ -28,6 +28,8 @@ function makeGateway(fetchFn: typeof fetch, opts: { now?: () => number; timeoutM
   });
 }
 
+const AT = "2026-12-07T01:00:00+00:00";
+
 describe("router gateway teacherClasses", () => {
   it("asks the router's class lookup with the Service Credential", async () => {
     const router = routerAnswering(() => json(accepted));
@@ -39,7 +41,15 @@ describe("router gateway teacherClasses", () => {
       ok: true,
       isAdmin: false,
       classes: [
-        { id: 56, name: "週一 程式設計", classSessions: [{ id: 301, name: "第 5 堂" }] },
+        {
+          id: 56,
+          name: "週一 程式設計",
+          classSessions: [
+            { id: 299, name: "第 4 堂", sessionAt: "2026-11-30T01:00:00+00:00", status: "ended" },
+            { id: 301, name: "第 5 堂", sessionAt: "2026-12-07T01:00:00+00:00", status: "in_progress" },
+            { id: 300, name: "第 6 堂", sessionAt: "2026-12-14T01:00:00+00:00", status: "upcoming" },
+          ],
+        },
         { id: 57, name: "週三 進階班", classSessions: [] },
       ],
     });
@@ -90,7 +100,14 @@ describe("router gateway teacherClasses", () => {
       () => new Response("not json"),
       () => json({ accepted: true, classes: "nope" }),
       () => json({ ...accepted, classes: [{ id: 56, name: "x" }] }),
-      () => json({ ...accepted, classes: [{ id: 56, name: "x", class_sessions: [{ id: "301", name: "y" }] }] }),
+      ...[
+        { id: "301", name: "y", session_at: AT, status: "upcoming" },
+        { id: 301, name: "y", status: "upcoming" },
+        { id: 301, name: "y", session_at: 5, status: "upcoming" },
+        { id: 301, name: "y", session_at: "not a time", status: "upcoming" },
+        { id: 301, name: "y", session_at: AT },
+        { id: 301, name: "y", session_at: AT, status: "paused" },
+      ].map((s) => () => json({ ...accepted, classes: [{ id: 56, name: "x", class_sessions: [s] }] })),
       () => new Promise<Response>(() => {}),
     ];
     for (const answer of answers) {

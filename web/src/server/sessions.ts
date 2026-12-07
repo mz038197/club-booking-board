@@ -1,8 +1,10 @@
 import type { BoardSlot } from "@/board/types";
+import { arrangeClassSessions } from "./class-session-order";
 import type { Db } from "./db";
 import { DEFAULT_HOLD_NAME } from "./holds";
 import { ApiError } from "./http/errors";
 import { posterOf, type PosterCols } from "./poster";
+import type { ClassSessionRef, ClassSessionState } from "./router-gateway";
 
 /** 堂課 / 可借格 data access. A 堂課 belongs to one router 課堂 (ADR 0007). */
 
@@ -209,28 +211,37 @@ export async function sessionsOfClassSessions(db: Db, classSessionIds: number[])
   }));
 }
 
-/** A 進行中 課堂 of a 班級 with its 堂課, and for a 課堂 without one, the 複製堂課 source. */
+/** A 課堂 of a 班級 with its state and 堂課, and for a 課堂 without one, the 複製堂課 source. */
 export type ClassSessionChoice = {
   id: number;
   name: string;
+  sessionAt: string;
+  status: ClassSessionState;
   session: SessionSummary | null;
-  /** The 堂課 that 複製堂課 would copy; `null` when the 課堂 has a 堂課 or there is no source. */
+  /** The 堂課 that 複製堂課 would copy; `null` when the 課堂 has a 堂課, is 已結束, or there is no source. */
   copySource: { id: string; name: string } | null;
 };
 
-/** The 進行中 課堂 of a 班級 (in the router's order), each with its 堂課 or its 複製堂課 source. */
+/**
+ * All 課堂 of a 班級 in start-time order (`arrangeClassSessions`, ADR 0008), each with its
+ * 堂課 or its 複製堂課 source.
+ */
 export async function classSessionChoices(
   db: Db,
-  cls: { id: number; classSessions: { id: number; name: string }[] },
+  cls: { id: number; classSessions: ClassSessionRef[] },
 ): Promise<ClassSessionChoice[]> {
-  const existingSessions = await sessionsOfClassSessions(db, cls.classSessions.map((s) => s.id));
+  const { ordered } = arrangeClassSessions(cls.classSessions);
+  const existingSessions = await sessionsOfClassSessions(db, ordered.map((s) => s.id));
   return Promise.all(
-    cls.classSessions.map(async (cs) => {
+    ordered.map(async (cs) => {
       const session = existingSessions.find((s) => s.classSessionId === cs.id) ?? null;
-      const source = session ? null : await copySourceFor(db, { classId: cls.id, classSessionId: cs.id });
+      const source =
+        session || cs.status === "ended" ? null : await copySourceFor(db, { classId: cls.id, classSessionId: cs.id });
       return {
         id: cs.id,
         name: cs.name,
+        sessionAt: cs.sessionAt,
+        status: cs.status,
         session,
         copySource: source ? { id: source.id, name: source.name } : null,
       };

@@ -10,6 +10,7 @@ import { getDeps } from "@/server/deps";
 import { statsOf } from "@/server/live";
 import { rosterOf } from "@/server/students";
 import { CLASS_SESSION_ENDED_NOTICE, managedClass } from "@/server/http/teacher-auth";
+import { arrangeClassSessions } from "@/server/class-session-order";
 import { boardOf, classSessionChoices, sessionById } from "@/server/sessions";
 import { shareLinkOf } from "@/server/share-links";
 import { requireTeacherPage } from "@/server/teacher-page";
@@ -36,10 +37,10 @@ async function liveData(db: Db, sessionId: string): Promise<LiveData> {
 }
 
 /**
- * 班級頁: 課堂選單 (the 進行中 課堂 the router lists, ADR 0007; 建立堂課 on one
- * without a 堂課) + the selected 課堂's 堂課 workspace (① 課前準備 wizard; ② 上課中).
- * `?class_session=<id>` picks a 課堂; default is the first one. A 課堂 that is not (or no
- * longer) 進行中 shows 「課堂已結束」.
+ * 班級頁: 課堂選單 (every 課堂 the router lists, by start time with a state tag, ADR 0008;
+ * 建立堂課 on a 未開始 or 進行中 one without a 堂課) + the selected 課堂's 堂課 workspace
+ * (① 課前準備 wizard; ② 上課中). `?class_session=<id>` picks a 課堂; the default is
+ * `arrangeClassSessions`'s. A 課堂 that is 已結束 or no longer listed shows 「課堂已結束」.
  */
 export default async function ClassPage({
   params,
@@ -71,6 +72,7 @@ export default async function ClassPage({
   const classSessions: ClassSessionOption[] = (await classSessionChoices(db, cls)).map((c) => ({
     id: c.id,
     name: c.name,
+    status: c.status,
     session: c.session ? { id: c.session.id, name: c.session.name, slotCount: c.session.slotCount } : null,
     copySource: c.copySource,
   }));
@@ -84,7 +86,7 @@ export default async function ClassPage({
         <main style={{ maxWidth: 720, margin: "0 auto", padding: "32px 16px" }}>
           <div style={{ ...ui.card, display: "grid", gap: 12 }}>
             <h1 style={{ fontSize: 18, fontWeight: 600, margin: 0 }}>{CLASS_SESSION_ENDED_NOTICE}</h1>
-            <p style={{ ...ui.muted, margin: 0 }}>這個課堂已經不是進行中，不能再操作它的堂課。</p>
+            <p style={{ ...ui.muted, margin: 0 }}>這個課堂已經結束，或不在這個班級的課堂清單裡，不能再操作它的堂課。</p>
             <Link href={`/admin/classes/${cls.id}`} style={{ ...ui.buttonOutline, width: "fit-content" }}>
               回到{cls.name}
             </Link>
@@ -93,8 +95,10 @@ export default async function ClassPage({
       </>
     );
   }
-  const picked = classSessions.find((s) => s.id === wantedId) ?? classSessions[0] ?? null;
-  const session = picked?.session ? await sessionById(db, picked.session.id) : null;
+  const selectedId = wantedId ?? arrangeClassSessions(cls.classSessions).selectedId;
+  const picked = classSessions.find((s) => s.id === selectedId) ?? null;
+  const ended = picked?.status === "ended";
+  const session = picked?.session && !ended ? await sessionById(db, picked.session.id) : null;
   const h = await headers();
   const origin = `${h.get("x-forwarded-proto") ?? "http"}://${h.get("x-forwarded-host") ?? h.get("host")}`;
   const settings = agentBuilderSettings(process.env, origin);
@@ -120,6 +124,12 @@ export default async function ClassPage({
           selectedId={picked?.id ?? null}
           classSessions={classSessions}
         />
+        {ended ? (
+          <section style={{ ...ui.card, display: "grid", gap: 8 }}>
+            <h2 style={{ fontSize: 16, fontWeight: 600, margin: 0 }}>{CLASS_SESSION_ENDED_NOTICE}</h2>
+            <p style={{ ...ui.muted, margin: 0 }}>這個課堂已經結束，不能再操作它的堂課。請選擇其他課堂。</p>
+          </section>
+        ) : null}
         {ctx ? (
           <Workspace
             key={ctx.session.id}

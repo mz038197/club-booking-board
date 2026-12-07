@@ -3,17 +3,15 @@ import {
   FAKE_KEYS,
   FAKE_NEXT_CLASS_SESSION_ID,
   FAKE_TEACHERS,
-  createFakeGateway,
 } from "@/server/router-gateway/fake";
-import type { RouterGateway } from "@/server/router-gateway";
 import type { Db } from "@/server/db";
 import { copySession, createSession } from "@/server/sessions";
 import { setupTestApp, type TestApp } from "../helpers/app";
 import { teacherCookie } from "../helpers/teacher";
 
 /**
- * 複製堂課 (ADR 0007): 班級 56 has two 進行中 課堂 here — 789 「第 5 堂」 (the earlier one,
- * FAKE_KEYS.studentA) and 791 「第 6 堂」 (the later one, FAKE_KEYS.studentANextClassSession).
+ * 複製堂課 (ADR 0007, 0008): 班級 56 has 789 「第 5 堂」 (進行中, FAKE_KEYS.studentA) and the
+ * next 課堂 791 「第 6 堂」 (未開始, FAKE_KEYS.studentANextClassSession). A teacher prepares 791 early.
  */
 let app: TestApp;
 
@@ -26,25 +24,8 @@ const A102 = "2026-12-16_12:10-13:00_A102";
 const A103 = "2026-12-16_12:10-13:00_A103";
 const POSTER = { title: "吉他社迎新", body: "歡迎大家來吉他社玩，自備撥片，現場有老師帶大家彈第一首歌！" };
 
-function twoClassSessionsGateway(): RouterGateway {
-  const fake = createFakeGateway({});
-  return {
-    ...fake,
-    async teacherClasses(userId) {
-      const answer = await fake.teacherClasses(userId);
-      if (!answer.ok) return answer;
-      return {
-        ...answer,
-        classes: answer.classes.map((c) =>
-          c.id === 56 ? { ...c, classSessions: [...c.classSessions, { id: NEXT, name: "第 6 堂" }] } : c,
-        ),
-      };
-    },
-  };
-}
-
 beforeEach(async () => {
-  app = await setupTestApp({ gateway: twoClassSessionsGateway() });
+  app = await setupTestApp();
 });
 afterEach(async () => {
   await app.close();
@@ -181,6 +162,7 @@ describe("which 堂課 複製堂課 copies", () => {
 
     const list = await app.request("GET", "/api/teacher/classes/56/sessions", asTeacher());
     expect(((await list.json()).class_sessions as { copy_source: unknown }[]).map((s) => s.copy_source)).toEqual([
+      null,
       null,
       null,
     ]);

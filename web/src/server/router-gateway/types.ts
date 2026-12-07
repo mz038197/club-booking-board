@@ -35,15 +35,25 @@ export type Teacher = {
 
 export type ClassRef = { id: number; name: string };
 
-/** A 課堂 of a 班級 (router Class Session). Its id is the Key Check's `class_session_id`. */
-export type ClassSessionRef = { id: number; name: string };
+/**
+ * The state of a 課堂, decided by the router (router ADR 0104): 未開始, 進行中, 已結束.
+ * This app never compares times itself (ADR 0008).
+ */
+export type ClassSessionState = "upcoming" | "in_progress" | "ended";
+export const CLASS_SESSION_STATES: readonly ClassSessionState[] = ["upcoming", "in_progress", "ended"];
 
-/** A 班級 in progress with its 課堂 in progress (may be none). */
+/**
+ * A 課堂 of a 班級 (router Class Session). Its id is the Key Check's `class_session_id`.
+ * `sessionAt` is its start time as the router sent it (ISO 8601).
+ */
+export type ClassSessionRef = { id: number; name: string; sessionAt: string; status: ClassSessionState };
+
+/** A 班級 in progress with all its 課堂 (may be none), each with its state. */
 export type TeacherClass = ClassRef & { classSessions: ClassSessionRef[] };
 
 /**
- * Which 班級 a user may manage: only the 進行中 ones, each with its 進行中 課堂
- * (the router decides 進行中, router ADR 0101). An admin gets every 進行中 班級.
+ * Which 班級 a user may manage: only the 進行中 ones (router ADR 0101, 0103), each with
+ * all its 課堂 and their state (router ADR 0104). An admin gets every 進行中 班級.
  */
 export type TeacherClasses =
   | { ok: true; isAdmin: boolean; classes: TeacherClass[] }
@@ -82,7 +92,7 @@ export interface RouterGateway {
   teacherLoginUrl(start: TeacherLoginStart): string;
   /** Exchanges the authorization code for an ID token and verifies its signature and audience. */
   completeTeacherLogin(finish: TeacherLoginFinish): Promise<TeacherLogin>;
-  /** The 進行中 班級 (with their 進行中 課堂) a user may manage, asked with our Service Credential; cached 60 s. */
+  /** The 進行中 班級 (with all their 課堂 and states) a user may manage, asked with our Service Credential; cached 60 s. */
   teacherClasses(userId: number): Promise<TeacherClasses>;
   /** Whether a 課堂 is 進行中, asked with our Service Credential; cached 60 s. */
   classSessionStatus(classSessionId: number): Promise<ClassSessionStatus>;

@@ -141,9 +141,11 @@ describe("POST /api/teacher/classes/:classId/sessions — 在進行中的課堂�
   });
 });
 
-describe("a 堂課 whose 課堂 is no longer 進行中", () => {
-  it("is out of the teacher's reach (403) and out of the 班級's list", async () => {
-    let ended = false;
+describe("a 堂課 whose 課堂 is no longer 進行中 — 課堂已結束", () => {
+  let ended: boolean;
+
+  beforeEach(async () => {
+    ended = false;
     const fake = createFakeGateway({});
     const gateway: RouterGateway = {
       ...fake,
@@ -154,14 +156,54 @@ describe("a 堂課 whose 課堂 is no longer 進行中", () => {
       },
     };
     app = await setupTestApp({ gateway });
+  });
+
+  it("answers 403 CLASS_SESSION_ENDED 「課堂已結束」, apart from 不是你的班級, and leaves the 班級's list", async () => {
     const made = await createSession(789);
 
     ended = true;
 
     const detail = await app.request("GET", `/api/teacher/sessions/${made.id}`, asTeacher());
     expect(detail.status).toBe(403);
-    expect((await detail.json()).code).toBe("FORBIDDEN");
+    expect(await detail.json()).toEqual({ code: "CLASS_SESSION_ENDED", message: "課堂已結束" });
     const list = await app.request("GET", "/api/teacher/classes/56/sessions", asTeacher());
     expect(await list.json()).toEqual({ class_sessions: [] });
+  });
+
+  it("refuses the 監看 poll and teacher actions the same way", async () => {
+    const made = await createSession(789);
+
+    ended = true;
+
+    const monitor = await app.request("GET", `/api/teacher/sessions/${made.id}/monitor`, asTeacher());
+    expect(monitor.status).toBe(403);
+    expect((await monitor.json()).code).toBe("CLASS_SESSION_ENDED");
+    const pause = await app.request("PUT", `/api/teacher/sessions/${made.id}/pause`, {
+      ...asTeacher(),
+      body: { paused: true },
+    });
+    expect(pause.status).toBe(403);
+    expect((await pause.json()).code).toBe("CLASS_SESSION_ENDED");
+  });
+
+  it("still answers 不是你的班級 (FORBIDDEN) to a teacher who does not manage the 班級", async () => {
+    const made = await createSession(789);
+
+    const res = await app.request("GET", `/api/teacher/sessions/${made.id}`, {
+      cookies: teacherCookie(app, otherTeacher),
+    });
+
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ code: "FORBIDDEN", message: "你沒有管理這個班級的權限" });
+  });
+
+  it("lets the teacher in again once the router lists the 課堂 as 進行中 again", async () => {
+    const made = await createSession(789);
+    ended = true;
+    expect((await app.request("GET", `/api/teacher/sessions/${made.id}`, asTeacher())).status).toBe(403);
+
+    ended = false;
+
+    expect((await app.request("GET", `/api/teacher/sessions/${made.id}`, asTeacher())).status).toBe(200);
   });
 });

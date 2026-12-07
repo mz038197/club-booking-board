@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { adminLogOf } from "@/server/admin-log";
 import { sessionBookingsOf } from "@/server/bookings";
@@ -37,7 +38,8 @@ async function liveData(db: Db, sessionId: string): Promise<LiveData> {
 /**
  * 班級頁: 課堂選單 (the 進行中 課堂 the router lists, ADR 0007; 建立堂課 on one
  * without a 堂課) + the selected 課堂's 堂課 workspace (① 課前準備 wizard; ② 上課中).
- * `?class_session=<id>` picks a 課堂; default is the first one.
+ * `?class_session=<id>` picks a 課堂; default is the first one. A 課堂 that is not (or no
+ * longer) 進行中 shows 「課堂已結束」.
  */
 export default async function ClassPage({
   params,
@@ -73,6 +75,22 @@ export default async function ClassPage({
     copySource: c.copySource,
   }));
   const wanted = (await searchParams).class_session;
+  if (typeof wanted === "string" && !classSessions.some((s) => String(s.id) === wanted)) {
+    return (
+      <>
+        <AdminHeader access={access} classId={cls.id} />
+        <main style={{ maxWidth: 720, margin: "0 auto", padding: "32px 16px" }}>
+          <div style={{ ...ui.card, display: "grid", gap: 12 }}>
+            <h1 style={{ fontSize: 18, fontWeight: 600, margin: 0 }}>課堂已結束</h1>
+            <p style={{ ...ui.muted, margin: 0 }}>這個課堂已經不是進行中，不能再操作它的堂課。</p>
+            <Link href={`/admin/classes/${cls.id}`} style={{ ...ui.buttonOutline, width: "fit-content" }}>
+              回到{cls.name}
+            </Link>
+          </div>
+        </main>
+      </>
+    );
+  }
   const picked = classSessions.find((s) => String(s.id) === wanted) ?? classSessions[0] ?? null;
   const session = picked?.session ? await sessionById(db, picked.session.id) : null;
   const h = await headers();

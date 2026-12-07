@@ -10,6 +10,7 @@ export const TEACHER_SESSION_SECONDS = 12 * 60 * 60;
 
 export const LOGIN_REQUIRED_NOTICE = "請先登入教師後台";
 export const NOT_YOUR_CLASS_NOTICE = "你沒有管理這個班級的權限";
+export const CLASS_SESSION_ENDED_NOTICE = "課堂已結束";
 
 /** What a teacher request may touch, decided per request by the router (cached 60 s). */
 export type TeacherAccess = {
@@ -155,12 +156,17 @@ export function managedClassSession(
   return cls && classSession ? { cls, classSession } : null;
 }
 
-/** Like `managedClassSession`, but throws 403 FORBIDDEN. */
+/**
+ * Like `managedClassSession`, but throws 403: FORBIDDEN 「你沒有管理這個班級的權限」 when the
+ * 班級 is not in the teacher's 進行中 list; CLASS_SESSION_ENDED 「課堂已結束」 when the 班級 is
+ * but its 課堂 is not (ADR 0007).
+ */
 export function requireSessionAccess(
   access: TeacherAccess,
   session: { classId: number; classSessionId: number },
 ): { cls: TeacherClass; classSession: ClassSessionRef } {
   const found = managedClassSession(access, session);
-  if (!found) throw new ApiError(403, "FORBIDDEN", NOT_YOUR_CLASS_NOTICE);
-  return found;
+  if (found) return found;
+  if (!managedClass(access, session.classId)) throw new ApiError(403, "FORBIDDEN", NOT_YOUR_CLASS_NOTICE);
+  throw new ApiError(403, "CLASS_SESSION_ENDED", CLASS_SESSION_ENDED_NOTICE);
 }

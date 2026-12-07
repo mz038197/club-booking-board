@@ -16,3 +16,20 @@ export function arrangeClassSessions<T extends Pick<ClassSessionRef, "id" | "ses
     null;
   return { ordered, selectedId: selected?.id ?? null };
 }
+
+/**
+ * Which 課堂 the 班級頁 shows, from `?class_session=` (`wantedId`; `null` when absent, `NaN`
+ * when not an id). Without one, `pin` the default (`arrangeClassSessions`) in the URL, so
+ * the page's refresh keeps showing that 課堂 after it ends instead of moving to the next one;
+ * a 班級 with no 課堂 shows nothing. A listed 課堂 is `show`n; one not listed is `unlisted`.
+ */
+export function classPageSelection(
+  classSessions: readonly Pick<ClassSessionRef, "id" | "sessionAt" | "status">[],
+  wantedId: number | null,
+): { pin: number } | { show: number | null } | { unlisted: true } {
+  if (wantedId === null) {
+    const { selectedId } = arrangeClassSessions(classSessions);
+    return selectedId === null ? { show: null } : { pin: selectedId };
+  }
+  return classSessions.some((s) => s.id === wantedId) ? { show: wantedId } : { unlisted: true };
+}

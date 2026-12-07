@@ -1,6 +1,6 @@
 import { headers } from "next/headers";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { adminLogOf } from "@/server/admin-log";
 import { sessionBookingsOf } from "@/server/bookings";
 import type { Db } from "@/server/db";
@@ -11,10 +11,10 @@ import { statsOf } from "@/server/live";
 import { rosterOf } from "@/server/students";
 import { CLASS_SESSION_ENDED_NOTICE, managedClass } from "@/server/http/teacher-auth";
 import { CLASS_SESSION_READ_ONLY_NOTICE } from "@/client/api-answer";
-import { arrangeClassSessions } from "@/server/class-session-order";
+import { classPageSelection } from "@/server/class-session-order";
 import { boardOf, classSessionChoices, sessionById } from "@/server/sessions";
 import { shareLinkOf } from "@/server/share-links";
-import { requireTeacherPage } from "@/server/teacher-page";
+import { outsideClassPageTitle, requireTeacherPage } from "@/server/teacher-page";
 import { ui } from "@/app/ui";
 import { AdminHeader } from "../../admin-header";
 import { LiveMode, type LiveData } from "./live-mode";
@@ -40,10 +40,11 @@ async function liveData(db: Db, sessionId: string): Promise<LiveData> {
 /**
  * 班級頁: 課堂選單 (every 課堂 the router lists, by start time with a state tag, ADR 0008;
  * 建立堂課 on a 未開始 or 進行中 one without a 堂課) + the selected 課堂's 堂課 workspace
- * (① 課前準備 wizard; ② 上課中). `?class_session=<id>` picks a 課堂; the default is
- * `arrangeClassSessions`'s. An 已結束 課堂 shows its 堂課 read-only under 「課堂已結束，只能檢視」:
+ * (① 課前準備 wizard; ② 上課中). `?class_session=<id>` picks a 課堂; without it the page
+ * redirects to the default (`classPageSelection`), so it keeps that 課堂 when it ends.
+ * An 已結束 課堂 shows its 堂課 read-only under 「課堂已結束，只能檢視」:
  * 統計, 預約, 名冊, 操作紀錄 and the 投影監看頁 link, with no edit control. A 課堂 no longer
- * listed shows 「課堂已結束」.
+ * listed shows 「課堂已結束」. A 班級 not in the teacher's list shows `outsideClassPageTitle`.
  */
 export default async function ClassPage({
   params,
@@ -56,33 +57,32 @@ export default async function ClassPage({
   const raw = (await params).classId;
   if (!/^\d{1,9}$/.test(raw)) notFound();
   const cls = managedClass(access, Number(raw));
+  const deps = await getDeps();
+  const wanted = (await searchParams).class_session;
+  // `?class_session=` as a 課堂 id; a value that is not an id matches no 課堂.
+  const wantedId = typeof wanted === "string" ? (/^\d{1,9}$/.test(wanted) ? Number(wanted) : Number.NaN) : null;
   if (!cls) {
+    // A 班級 that ended as a whole leaves the list: a reloaded page says 「課堂已結束」 (ADR 0008).
+    const title = await outsideClassPageTitle(
+      deps.gateway,
+      wantedId !== null && Number.isInteger(wantedId) ? wantedId : null,
+    );
     return (
       <>
         <AdminHeader access={access} />
         <main style={{ maxWidth: 720, margin: "0 auto", padding: "32px 16px" }}>
           <div style={ui.card}>
-            <h1 style={{ fontSize: 18, fontWeight: 600, margin: 0 }}>你沒有管理這個班級的權限</h1>
+            <h1 style={{ fontSize: 18, fontWeight: 600, margin: 0 }}>{title}</h1>
           </div>
         </main>
       </>
     );
   }
 
-  const deps = await getDeps();
-  const { db } = deps;
-  const now = deps.now();
-  const classSessions: ClassSessionOption[] = (await classSessionChoices(db, cls)).map((c) => ({
-    id: c.id,
-    name: c.name,
-    status: c.status,
-    session: c.session ? { id: c.session.id, name: c.session.name, slotCount: c.session.slotCount } : null,
-    copySource: c.copySource,
-  }));
-  const wanted = (await searchParams).class_session;
-  // `?class_session=` as a 課堂 id; a value that is not an id matches no 課堂.
-  const wantedId = typeof wanted === "string" ? (/^\d{1,9}$/.test(wanted) ? Number(wanted) : Number.NaN) : null;
-  if (wantedId !== null && !classSessions.some((s) => s.id === wantedId)) {
+  const selection = classPageSelection(cls.classSessions, wantedId);
+  // Pin the default 課堂 in the URL: the 上課中 poll's refresh then keeps it after it ends.
+  if ("pin" in selection) redirect(`/admin/classes/${cls.id}?class_session=${selection.pin}`);
+  if ("unlisted" in selection) {
     return (
       <>
         <AdminHeader access={access} classId={cls.id} />
@@ -98,8 +98,16 @@ export default async function ClassPage({
       </>
     );
   }
-  const selectedId = wantedId ?? arrangeClassSessions(cls.classSessions).selectedId;
-  const picked = classSessions.find((s) => s.id === selectedId) ?? null;
+  const { db } = deps;
+  const now = deps.now();
+  const classSessions: ClassSessionOption[] = (await classSessionChoices(db, cls)).map((c) => ({
+    id: c.id,
+    name: c.name,
+    status: c.status,
+    session: c.session ? { id: c.session.id, name: c.session.name, slotCount: c.session.slotCount } : null,
+    copySource: c.copySource,
+  }));
+  const picked = classSessions.find((s) => s.id === selection.show) ?? null;
   const ended = picked?.status === "ended";
   const session = picked?.session ? await sessionById(db, picked.session.id) : null;
   const h = await headers();

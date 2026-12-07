@@ -2,7 +2,15 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDeps } from "./deps";
 import { ApiError } from "./http/errors";
-import { TEACHER_COOKIE, teacherAccess, type TeacherAccess } from "./http/teacher-auth";
+import {
+  CLASS_SESSION_ENDED_NOTICE,
+  NOT_YOUR_CLASS_NOTICE,
+  outsideClassRefusal,
+  TEACHER_COOKIE,
+  teacherAccess,
+  type TeacherAccess,
+} from "./http/teacher-auth";
+import type { RouterGateway } from "./router-gateway";
 import { LOGIN_REQUIRED_PATH, loginErrorPath } from "@/auth/login-paths";
 
 /**
@@ -23,4 +31,21 @@ export async function requireTeacherPage(): Promise<TeacherAccess> {
   }
   if (!access) redirect(LOGIN_REQUIRED_PATH);
   return access;
+}
+
+/**
+ * The title a teacher page (班級頁, 投影監看頁) shows for a 班級 not in the teacher's list,
+ * from the same check as the 堂課 routes (`outsideClassRefusal`, ADR 0008): when the page is
+ * about a 課堂 that is not 進行中, 「課堂已結束」 (the whole 班級 ended); else
+ * 「你沒有管理這個班級的權限」. Redirects to the router-unavailable notice when the router
+ * cannot say.
+ */
+export async function outsideClassPageTitle(
+  gateway: Pick<RouterGateway, "classSessionStatus">,
+  classSessionId: number | null,
+): Promise<string> {
+  if (classSessionId === null) return NOT_YOUR_CLASS_NOTICE;
+  const refusal = await outsideClassRefusal(gateway, classSessionId);
+  if (refusal.code === "ROUTER_UNAVAILABLE") redirect(loginErrorPath("router_unavailable"));
+  return refusal.code === "CLASS_SESSION_ENDED" ? CLASS_SESSION_ENDED_NOTICE : NOT_YOUR_CLASS_NOTICE;
 }

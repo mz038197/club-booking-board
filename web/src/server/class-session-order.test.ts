@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ClassSessionRef } from "./router-gateway";
-import { arrangeClassSessions } from "./class-session-order";
+import { arrangeClassSessions, classPageSelection } from "./class-session-order";
 
 const cs = (id: number, sessionAt: string, status: ClassSessionRef["status"]): ClassSessionRef => ({
   id,
@@ -63,5 +63,26 @@ describe("arrangeClassSessions — 課堂 order and default selection (ADR 0008)
     const given = [cs(2, "2026-12-07T01:00:00Z", "ended"), cs(1, "2026-11-30T01:00:00Z", "ended")];
     arrangeClassSessions(given);
     expect(ids(given)).toEqual([2, 1]);
+  });
+});
+
+describe("classPageSelection — which 課堂 the 班級頁 shows (ADR 0008)", () => {
+  it("pins the default 課堂 in the URL when the page has no ?class_session", () => {
+    const listed = [cs(2, "2026-12-07T01:00:00Z", "in_progress"), cs(3, "2026-12-14T01:00:00Z", "upcoming")];
+    expect(classPageSelection(listed, null)).toEqual({ pin: 2 });
+  });
+
+  it("keeps showing the pinned 課堂 after it ends, not the next 未開始 one", () => {
+    const later = [cs(2, "2026-12-07T01:00:00Z", "ended"), cs(3, "2026-12-14T01:00:00Z", "upcoming")];
+    expect(classPageSelection(later, 2)).toEqual({ show: 2 });
+  });
+
+  it("shows nothing and pins nothing for a 班級 with no 課堂", () => {
+    expect(classPageSelection([], null)).toEqual({ show: null });
+  });
+
+  it("says a 課堂 that is not listed is unlisted", () => {
+    expect(classPageSelection([cs(3, "2026-12-14T01:00:00Z", "upcoming")], 2)).toEqual({ unlisted: true });
+    expect(classPageSelection([cs(3, "2026-12-14T01:00:00Z", "upcoming")], Number.NaN)).toEqual({ unlisted: true });
   });
 });

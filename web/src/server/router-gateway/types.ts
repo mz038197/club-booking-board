@@ -37,10 +37,10 @@ export type ClassRef = { id: number; name: string };
 
 /**
  * The state of a 課堂, decided by the router (router ADR 0104): 未開始, 進行中, 已結束.
- * This app never compares times itself (ADR 0008).
+ * This app never decides a 課堂's state from times; it only orders 課堂 by `session_at` (ADR 0008).
  */
-export type ClassSessionState = "upcoming" | "in_progress" | "ended";
-export const CLASS_SESSION_STATES: readonly ClassSessionState[] = ["upcoming", "in_progress", "ended"];
+export const CLASS_SESSION_STATES = ["upcoming", "in_progress", "ended"] as const;
+export type ClassSessionState = (typeof CLASS_SESSION_STATES)[number];
 
 /**
  * A 課堂 of a 班級 (router Class Session). Its id is the Key Check's `class_session_id`.

@@ -1,17 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
-import { loginErrorPath } from "@/auth/login-paths";
+import { notFound } from "next/navigation";
 import { getDeps, type Deps } from "@/server/deps";
-import {
-  CLASS_SESSION_ENDED_NOTICE,
-  managedClass,
-  managedClassSession,
-  NOT_YOUR_CLASS_NOTICE,
-  outsideClassRefusal,
-} from "@/server/http/teacher-auth";
+import { CLASS_SESSION_ENDED_NOTICE, managedClass, managedClassSession } from "@/server/http/teacher-auth";
 import { classSessionChoices, sessionById } from "@/server/sessions";
-import { requireTeacherPage } from "@/server/teacher-page";
+import { outsideClassPageTitle, requireTeacherPage } from "@/server/teacher-page";
 import { isUuid } from "@/server/uuid";
 import { ui } from "@/app/ui";
 import { MonitorBoard } from "./monitor-board";
@@ -53,7 +46,7 @@ export default async function MonitorPage({
   if (!session || session.classId !== cls.id) notFound();
   const managed = managedClassSession(access, session);
   if (!managed) {
-    return <Notice title={CLASS_SESSION_ENDED_NOTICE} detail="這個堂課的課堂已經結束，投影監看頁停止更新。" classId={cls.id} />;
+    return <EndedNotice classId={cls.id} />;
   }
 
   return (
@@ -73,14 +66,13 @@ export default async function MonitorPage({
  */
 async function outsideClassNotice(deps: Deps, classId: number, sessionId: string | null) {
   const session = sessionId && isUuid(sessionId) ? await sessionById(deps.db, sessionId) : null;
-  if (session?.classId === classId) {
-    const refusal = await outsideClassRefusal(deps.gateway, session.classSessionId);
-    if (refusal.code === "ROUTER_UNAVAILABLE") redirect(loginErrorPath("router_unavailable"));
-    if (refusal.code === "CLASS_SESSION_ENDED") {
-      return <Notice title={CLASS_SESSION_ENDED_NOTICE} detail="這個堂課的課堂已經結束，投影監看頁停止更新。" />;
-    }
-  }
-  return <Notice title={NOT_YOUR_CLASS_NOTICE} />;
+  const title = await outsideClassPageTitle(deps.gateway, session?.classId === classId ? session.classSessionId : null);
+  return title === CLASS_SESSION_ENDED_NOTICE ? <EndedNotice /> : <Notice title={title} />;
+}
+
+/** 「課堂已結束」: the 堂課's 課堂 is no longer listed, so the board stops. */
+function EndedNotice({ classId }: { classId?: number }) {
+  return <Notice title={CLASS_SESSION_ENDED_NOTICE} detail="這個堂課的課堂已經結束，投影監看頁停止更新。" classId={classId} />;
 }
 
 function Notice({ title, detail, classId }: { title: string; detail?: string; classId?: number }) {

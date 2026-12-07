@@ -111,7 +111,17 @@ export async function copySourceFor(
   input: { classId: number; classSessionId: number; classSessions: readonly ClassSessionRef[] },
 ): Promise<Session | null> {
   const { ordered } = arrangeClassSessions(input.classSessions);
-  const target = ordered.find((s) => s.id === input.classSessionId);
+  return copySourceAmong(db, input.classId, input.classSessionId, ordered);
+}
+
+/** `copySourceFor` with the 課堂 already in start-time order (`arrangeClassSessions`). */
+async function copySourceAmong(
+  db: Db,
+  classId: number,
+  classSessionId: number,
+  ordered: readonly ClassSessionRef[],
+): Promise<Session | null> {
+  const target = ordered.find((s) => s.id === classSessionId);
   if (!target) return null;
   const earlier = ordered
     .filter((s) => Date.parse(s.sessionAt) < Date.parse(target.sessionAt))
@@ -120,7 +130,7 @@ export async function copySourceFor(
   const rows = await db.query<SessionRow>(
     `SELECT ${sessionCols()} FROM sessions
       WHERE class_id = $1 AND class_session_id = ANY($2::integer[])`,
-    [input.classId, earlier],
+    [classId, earlier],
   );
   const latest = earlier.findLast((id) => rows.some((r) => r.class_session_id === id));
   const row = rows.find((r) => r.class_session_id === latest);
@@ -253,7 +263,7 @@ export async function classSessionChoices(
       const source =
         session || cs.status === "ended"
           ? null
-          : await copySourceFor(db, { classId: cls.id, classSessionId: cs.id, classSessions: ordered });
+          : await copySourceAmong(db, cls.id, cs.id, ordered);
       return {
         id: cs.id,
         name: cs.name,

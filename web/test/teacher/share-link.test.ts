@@ -15,9 +15,10 @@ afterEach(async () => {
 const { teacher } = FAKE_TEACHERS;
 const SLOT_301 = "2026-12-16_12:10-13:00_301";
 
-/** 班級 56 (林老師) with a 目前堂課 of two 可借格. */
-async function classWithSession(name = "12/16 第一堂") {
-  const session = await createSession(app.db, { classId: 56, name });
+/** 課堂 789 of 班級 56 (林老師) with a 堂課 of two 可借格; 課堂 790 is of 班級 57. */
+async function classWithSession(name = "12/16 第一堂", classSessionId = 789) {
+  const classId = classSessionId === 789 ? 56 : 57;
+  const session = await createSession(app.db, { classId, classSessionId, name });
   await addSlots(app.db, session.id, [
     { date: "2026-12-16", start: "12:10", end: "13:00", room: "301" },
     { date: "2026-12-16", start: "12:10", end: "13:00", room: "302" },
@@ -29,8 +30,11 @@ function asTeacher(method: string, path: string, who: Teacher = teacher) {
   return app.request(method, path, { cookies: teacherCookie(app, who) });
 }
 
-async function generate(sessionId: string): Promise<{ token: string; url: string; expires_at: string }> {
-  const res = await asTeacher("POST", `/api/teacher/sessions/${sessionId}/share-link`);
+async function generate(
+  sessionId: string,
+  who: Teacher = teacher,
+): Promise<{ token: string; url: string; expires_at: string }> {
+  const res = await asTeacher("POST", `/api/teacher/sessions/${sessionId}/share-link`, who);
   expect(res.status).toBe(201);
   return (await res.json()).share_link;
 }
@@ -160,9 +164,9 @@ describe("學生分享連結 — 失效", () => {
     app = await setupTestApp();
     const first = await classWithSession("第一堂");
     const firstLink = await generate(first.id);
-    const second = await classWithSession("第二堂"); // becomes 目前堂課
+    const second = await classWithSession("第二堂", 790);
 
-    await generate(second.id);
+    await generate(second.id, FAKE_TEACHERS.admin);
 
     const res = await app.request("GET", `/api/share/${firstLink.token}`);
     expect(res.status).toBe(200);
@@ -210,17 +214,6 @@ describe("學生分享連結 — 教師後台", () => {
     const res = await asTeacher("POST", "/api/teacher/sessions/00000000-0000-4000-8000-000000000000/share-link");
 
     expect(res.status).toBe(404);
-  });
-
-  it("only makes links for the 目前堂課", async () => {
-    app = await setupTestApp();
-    const old = await classWithSession("舊堂課");
-    await classWithSession("新堂課");
-
-    const res = await asTeacher("POST", `/api/teacher/sessions/${old.id}/share-link`);
-
-    expect(res.status).toBe(409);
-    expect((await res.json()).code).toBe("CONFLICT");
   });
 
   it("hands out a share URL on this site", async () => {

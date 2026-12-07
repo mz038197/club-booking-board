@@ -35,9 +35,18 @@ export type Teacher = {
 
 export type ClassRef = { id: number; name: string };
 
-/** Which 班級 a user may manage. An admin may manage every 班級. */
+/** A 課堂 of a 班級 (router Class Session). Its id is the Key Check's `class_session_id`. */
+export type ClassSessionRef = { id: number; name: string };
+
+/** A 班級 in progress with its 課堂 in progress (may be none). */
+export type TeacherClass = ClassRef & { classSessions: ClassSessionRef[] };
+
+/**
+ * Which 班級 a user may manage: only the 進行中 ones, each with its 進行中 課堂
+ * (the router decides 進行中, router ADR 0101). An admin gets every 進行中 班級.
+ */
 export type TeacherClasses =
-  | { ok: true; isAdmin: boolean; classes: ClassRef[] }
+  | { ok: true; isAdmin: boolean; classes: TeacherClass[] }
   | { ok: false; reason: "unavailable" };
 
 /** `invalid`: the code, PKCE verifier or ID token was not accepted. */
@@ -65,7 +74,7 @@ export interface RouterGateway {
   teacherLoginUrl(start: TeacherLoginStart): string;
   /** Exchanges the authorization code for an ID token and verifies its signature and audience. */
   completeTeacherLogin(finish: TeacherLoginFinish): Promise<TeacherLogin>;
-  /** The 班級 a user may manage, asked with our Service Credential; cached 60 s. */
+  /** The 進行中 班級 (with their 進行中 課堂) a user may manage, asked with our Service Credential; cached 60 s. */
   teacherClasses(userId: number): Promise<TeacherClasses>;
 }
 

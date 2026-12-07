@@ -20,7 +20,7 @@ const A103 = "2026-12-09_13:00-14:00_A103";
 
 async function start(gateway?: RouterGateway) {
   app = await setupTestApp({ gateway, now: () => clock });
-  session = await createSession(app.db, { classId: 56, name: "12/09 社團教室" });
+  session = await createSession(app.db, { classId: 56, classSessionId: 789, name: "12/09 社團教室" });
   await addSlots(
     app.db,
     session.id,

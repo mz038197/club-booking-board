@@ -8,17 +8,18 @@ import {
   TEACHER_OAUTH_SCOPE,
   UNAVAILABLE_NOTICE,
   keyPrefix,
-  type ClassRef,
+  type ClassSessionRef,
   type RefusalReason,
   type RouterGateway,
   type Student,
   type StudentKeyCheck,
+  type TeacherClass,
   type TeacherClasses,
   type TeacherLogin,
 } from "./types";
 
 const KEY_CHECK_PATH = "/internal/key-check";
-/** Proposed path; see test/fixtures/router/teacher-classes/README.md. */
+/** See test/fixtures/router/teacher-classes/README.md. */
 const TEACHER_CLASSES_PATH = "/internal/teacher-classes";
 const AUTHORIZE_PATH = "/oauth/authorize";
 const DISCOVERY_PATH = "/.well-known/openid-configuration";
@@ -272,14 +273,27 @@ function readClasses(text: string): TeacherClasses | null {
   if (!b) return null;
   if (b.accepted === false) return { ok: true, isAdmin: false, classes: [] };
   if (typeof b.is_admin !== "boolean" || !Array.isArray(b.classes)) return null;
-  const classes: ClassRef[] = [];
+  const classes: TeacherClass[] = [];
   for (const c of b.classes as unknown[]) {
-    if (typeof c !== "object" || c === null) return null;
-    const { id, name } = c as Record<string, unknown>;
-    if (!isInt(id) || typeof name !== "string") return null;
-    classes.push({ id, name });
+    const ref = readRef(c);
+    const sessions = (c as Record<string, unknown> | null)?.class_sessions;
+    if (!ref || !Array.isArray(sessions)) return null;
+    const classSessions: ClassSessionRef[] = [];
+    for (const s of sessions as unknown[]) {
+      const session = readRef(s);
+      if (!session) return null;
+      classSessions.push(session);
+    }
+    classes.push({ ...ref, classSessions });
   }
   return { ok: true, isAdmin: b.is_admin, classes };
+}
+
+/** `{ id: integer, name: string }`, or `null`. */
+function readRef(value: unknown): { id: number; name: string } | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { id, name } = value as Record<string, unknown>;
+  return isInt(id) && typeof name === "string" ? { id, name } : null;
 }
 
 function isInt(value: unknown): value is number {

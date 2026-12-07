@@ -42,7 +42,7 @@ describe.skipIf(!postgresTestUrl())("real Postgres: simultaneous 預約", () => 
   });
 
   it("N students booking the same 可借格 at once: exactly one succeeds, the rest get SLOT_TAKEN", async () => {
-    const session = await createSession(app.db, { classId: 56, name: "race" });
+    const session = await createSession(app.db, { classId: 56, classSessionId: 789, name: "race" });
     await addSlots(app.db, session.id, [{ date: DATE, start: "12:10", end: "13:00", room: "301" }]);
     const slotId = `${DATE}_12:10-13:00_301`;
 
@@ -58,7 +58,7 @@ describe.skipIf(!postgresTestUrl())("real Postgres: simultaneous 預約", () => 
 
   it("one student (每人上限 1) booking several 可借格 at once: exactly one succeeds, the rest get LIMIT_REACHED", async () => {
     const rooms = ["301", "302", "303", "304", "305", "306"];
-    const session = await createSession(app.db, { classId: 56, name: "limit race" });
+    const session = await createSession(app.db, { classId: 56, classSessionId: 789, name: "limit race" });
     await addSlots(
       app.db,
       session.id,

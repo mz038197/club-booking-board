@@ -33,7 +33,13 @@ describe("GET /api/teacher/me — 教師身分與可管理的班級", () => {
 
     const res = await app.request("GET", "/api/teacher/me", { cookies: teacherCookie(app, admin) });
 
-    expect(await res.json()).toMatchObject({ is_admin: true, classes: [{ id: 56 }, { id: 57 }] });
+    expect(await res.json()).toMatchObject({
+      is_admin: true,
+      classes: [
+        { id: 56, class_sessions: [{ id: 789, name: "第 5 堂" }] },
+        { id: 57, class_sessions: [{ id: 790, name: "第 2 堂" }] },
+      ],
+    });
   });
 
   it("refuses with 401 without a cookie", async () => {
@@ -92,13 +98,13 @@ describe("GET /api/teacher/classes/:classId — 班級存取檢查", () => {
     expect((await res.json()).code).toBe("FORBIDDEN");
   });
 
-  it("lets an admin open any 班級", async () => {
+  it("lets an admin open every 進行中 班級 the router lists, and no other", async () => {
     app = await setupTestApp();
+    const open = (id: number) =>
+      app.request("GET", `/api/teacher/classes/${id}`, { cookies: teacherCookie(app, admin) });
 
-    for (const id of [56, 57, 999]) {
-      const res = await app.request("GET", `/api/teacher/classes/${id}`, { cookies: teacherCookie(app, admin) });
-      expect(res.status).toBe(200);
-    }
+    for (const id of [56, 57]) expect((await open(id)).status).toBe(200);
+    expect((await open(999)).status).toBe(403);
   });
 
   it("refuses with 401 without a cookie", async () => {

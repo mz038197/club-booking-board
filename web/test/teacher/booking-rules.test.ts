@@ -14,7 +14,7 @@ const as = (t: Teacher = teacher) => ({ cookies: teacherCookie(app, t) });
 
 beforeEach(async () => {
   app = await setupTestApp();
-  const res = await app.request("POST", "/api/teacher/classes/56/sessions", { ...as(), body: { name: "12/09" } });
+  const res = await app.request("POST", "/api/teacher/classes/56/sessions", { ...as(), body: { class_session_id: 789, name: "12/09" } });
   sessionId = (await res.json()).session.id;
 });
 afterEach(async () => {

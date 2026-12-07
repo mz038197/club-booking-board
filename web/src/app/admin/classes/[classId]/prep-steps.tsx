@@ -13,7 +13,6 @@ import type { PrepStepView } from "./workspace";
 export type SessionContext = {
   cls: ClassRef;
   session: Session;
-  isCurrent: boolean;
   slots: BoardSlot[];
   /** Agent Builder 設定 values + the 學生專用 OpenAPI (JSON text) to copy. */
   agentBuilder: { settings: AgentBuilderSettings; openApi: string };
@@ -61,19 +60,11 @@ export function prepSteps(ctx: SessionContext): PrepStepView[] {
       title: "學生分享連結",
       // Optional: students can work without it; done once a live link exists.
       done: ctx.shareLinkExpiresAt !== null,
-      hint: ctx.shareLinkExpiresAt
-        ? remainingText(ctx.shareLinkExpiresAt, ctx.now)
-        : ctx.isCurrent
-          ? "未產生"
-          : "僅限目前堂課",
+      hint: ctx.shareLinkExpiresAt ? remainingText(ctx.shareLinkExpiresAt, ctx.now) : "未產生",
       body: (
         // No key on purpose: the URL lives only in this component's state (only a hash
         // is stored), so a router.refresh() after 產生 must not remount it.
-        <ShareStep
-          sessionId={ctx.session.id}
-          isCurrent={ctx.isCurrent}
-          expiresAt={ctx.shareLinkExpiresAt}
-        />
+        <ShareStep sessionId={ctx.session.id} expiresAt={ctx.shareLinkExpiresAt} />
       ),
     },
     {

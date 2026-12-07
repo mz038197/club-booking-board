@@ -1,9 +1,9 @@
 import type { Deps } from "../deps";
-import { currentSessionOf, type Session } from "../sessions";
+import { sessionOfClassSession, type Session } from "../sessions";
 import type { Student } from "../router-gateway";
 import { ApiError } from "./errors";
 
-export const NO_SESSION_NOTICE = "你的班級尚無堂課，請等老師建立堂課後再試";
+export const NO_SESSION_NOTICE = "老師還沒開放預約";
 export const ROUTER_UNAVAILABLE_NOTICE = "身分驗證服務暫時無法使用，請稍後再試";
 
 function bearerKey(req: Request): string | null {
@@ -29,9 +29,9 @@ export async function requireStudent(req: Request, deps: Deps): Promise<Student>
   }
 }
 
-/** The student's class's 目前堂課; 403 BOOKING_CLOSED when the class has none. */
-export async function requireCurrentSession(student: Student, deps: Deps): Promise<Session> {
-  const session = await currentSessionOf(deps.db, student.classId);
+/** The 堂課 of the student's 課堂 (their key's `class_session_id`); 403 BOOKING_CLOSED when it has none. */
+export async function requireSessionOfStudent(student: Student, deps: Deps): Promise<Session> {
+  const session = await sessionOfClassSession(deps.db, student.classSessionId);
   if (!session) throw new ApiError(403, "BOOKING_CLOSED", NO_SESSION_NOTICE);
   return session;
 }

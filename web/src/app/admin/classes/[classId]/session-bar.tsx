@@ -3,105 +3,70 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ui } from "@/app/ui";
-import { ConfirmButton } from "../../confirm-button";
 import { teacherApi } from "../../teacher-api";
 
-export type SessionOption = { id: string; name: string; isCurrent: boolean; slotCount: number };
+/** A 進行中 課堂 of the 班級 and its 堂課 (null until the teacher makes one). */
+export type ClassSessionOption = {
+  id: number;
+  name: string;
+  session: { id: string; name: string; slotCount: number } | null;
+};
 
-/** 堂課選單＋目前堂課標示＋切回（二段確認）＋新堂課. */
+/** 課堂選單 (進行中 課堂 only, ADR 0007) + 建立堂課 on a 課堂 that has none. */
 export function SessionBar({
   classId,
-  sessions,
+  classSessions,
   selectedId,
 }: {
   classId: number;
-  sessions: SessionOption[];
-  selectedId: string | null;
+  classSessions: ClassSessionOption[];
+  selectedId: number | null;
 }) {
   const router = useRouter();
-  const [creating, setCreating] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const selected = sessions.find((s) => s.id === selectedId) ?? null;
+  const selected = classSessions.find((s) => s.id === selectedId) ?? null;
 
-  async function makeCurrent(id: string) {
-    setError(null);
-    try {
-      await teacherApi("POST", `/api/teacher/sessions/${id}/current`);
-      router.refresh();
-    } catch (e) {
-      setError((e as Error).message);
-    }
+  if (!selected) {
+    return (
+      <section style={{ ...ui.card, padding: 16 }}>
+        <p style={{ ...ui.muted, margin: 0 }}>
+          這個班級現在沒有進行中的課堂。請在 router 開始一個課堂，再重新整理這一頁。
+        </p>
+      </section>
+    );
   }
 
   return (
     <section style={{ ...ui.card, padding: 16, display: "grid", gap: 12 }}>
-      <div style={{ ...ui.row, justifyContent: "space-between" }}>
-        <div style={ui.row}>
-          {selected ? (
-            <>
-              <select
-                aria-label="選擇堂課"
-                value={selected.id}
-                onChange={(e) => router.push(`/admin/classes/${classId}?session=${e.target.value}`)}
-                style={{ ...ui.input, maxWidth: 320 }}
-              >
-                {sessions.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.isCurrent ? "● " : ""}
-                    {s.name}
-                  </option>
-                ))}
-              </select>
-              {selected.isCurrent ? (
-                <span style={ui.badge} data-testid="current-session">
-                  目前堂課
-                </span>
-              ) : (
-                <>
-                  <span style={{ ...ui.muted, fontSize: 13 }}>學生現在不在這個堂課</span>
-                  <ConfirmButton
-                    label="設為目前堂課"
-                    confirmLabel="確定？學生之後都進這堂"
-                    onConfirm={() => makeCurrent(selected.id)}
-                  />
-                </>
-              )}
-            </>
-          ) : (
-            <span style={ui.muted}>這個班級還沒有堂課</span>
-          )}
-        </div>
-        <button type="button" style={creating ? ui.buttonOutline : ui.buttonPrimary} onClick={() => setCreating(!creating)}>
-          {creating ? "取消" : "＋ 新堂課"}
-        </button>
+      <div style={ui.row}>
+        <select
+          aria-label="選擇課堂"
+          value={selected.id}
+          onChange={(e) => router.push(`/admin/classes/${classId}?class_session=${e.target.value}`)}
+          style={{ ...ui.input, maxWidth: 320 }}
+        >
+          {classSessions.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}
+              {s.session ? "" : "（還沒有堂課）"}
+            </option>
+          ))}
+        </select>
+        {selected.session ? (
+          <span style={ui.badge} data-testid="session-name">
+            堂課：{selected.session.name}
+          </span>
+        ) : null}
       </div>
-      {error ? <p style={{ ...ui.alert, margin: 0 }}>{error}</p> : null}
-      {creating || sessions.length === 0 ? (
-        <NewSessionForm
-          classId={classId}
-          sessions={sessions}
-          defaultCopyFrom={selected?.id ?? ""}
-          onDone={() => setCreating(false)}
-        />
-      ) : null}
+      {selected.session ? null : (
+        <NewSessionForm key={selected.id} classId={classId} classSession={selected} />
+      )}
     </section>
   );
 }
 
-function NewSessionForm({
-  classId,
-  sessions,
-  defaultCopyFrom,
-  onDone,
-}: {
-  classId: number;
-  sessions: SessionOption[];
-  defaultCopyFrom: string;
-  onDone: () => void;
-}) {
+function NewSessionForm({ classId, classSession }: { classId: number; classSession: ClassSessionOption }) {
   const router = useRouter();
-  const [name, setName] = useState("");
-  const [copyFrom, setCopyFrom] = useState(defaultCopyFrom);
+  const [name, setName] = useState(classSession.name);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -111,12 +76,9 @@ function NewSessionForm({
     setError(null);
     try {
       await teacherApi("POST", `/api/teacher/classes/${classId}/sessions`, {
+        class_session_id: classSession.id,
         name,
-        ...(copyFrom ? { copy_from: copyFrom } : {}),
       });
-      onDone();
-      setName("");
-      router.push(`/admin/classes/${classId}`);
       router.refresh();
     } catch (err) {
       setError((err as Error).message);
@@ -127,34 +89,21 @@ function NewSessionForm({
 
   return (
     <form onSubmit={submit} style={{ display: "grid", gap: 12, borderTop: "1px solid var(--border)", paddingTop: 12 }}>
-      <p style={{ ...ui.muted, margin: 0 }}>建立後自動成為這個班級的目前堂課；學生不用知道堂課。</p>
+      <p style={{ ...ui.muted, margin: 0 }}>
+        這個課堂還沒有堂課，學生的 Agent 會收到「老師還沒開放預約」。建立堂課後，用這個課堂金鑰的學生就進到這個堂課。
+      </p>
       <label style={{ display: "grid", gap: 4 }}>
-        <span style={ui.label}>名稱</span>
+        <span style={ui.label}>堂課名稱</span>
         <input
-          required
           maxLength={100}
           value={name}
-          placeholder="例如：12/16 Agent Builder（三）"
           onChange={(e) => setName(e.target.value)}
           style={ui.input}
         />
       </label>
-      {sessions.length > 0 ? (
-        <label style={{ display: "grid", gap: 4 }}>
-          <span style={ui.label}>複製設定自</span>
-          <select value={copyFrom} onChange={(e) => setCopyFrom(e.target.value)} style={ui.input}>
-            <option value="">（不複製，從空白開始）</option>
-            {sessions.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}（{s.slotCount} 格可借清單、預約規則；不含預約）
-              </option>
-            ))}
-          </select>
-        </label>
-      ) : null}
       {error ? <p style={{ ...ui.alert, margin: 0 }}>{error}</p> : null}
       <div>
-        <button type="submit" disabled={busy || !name.trim()} style={ui.buttonPrimary}>
+        <button type="submit" disabled={busy} style={ui.buttonPrimary}>
           {busy ? "建立中…" : "建立堂課"}
         </button>
       </div>

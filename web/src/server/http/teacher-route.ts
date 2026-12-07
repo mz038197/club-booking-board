@@ -15,8 +15,8 @@ import {
 /**
  * Teacher route wrappers. Every teacher endpoint keyed by a 班級 uses `classRoute`;
  * every endpoint keyed by a 堂課 (`/api/teacher/sessions/:id/...`) uses `sessionRoute`.
- * Both answer 401 without a login, 403 FORBIDDEN for a 班級 (or a 堂課 whose 課堂) not in the
- * teacher's 進行中 list.
+ * Both answer 401 without a login and 403 FORBIDDEN for a 班級 not in the teacher's 進行中 list;
+ * `sessionRoute` answers 403 CLASS_SESSION_ENDED 「課堂已結束」 for a 堂課 whose 課堂 is no longer 進行中.
  */
 
 type Ctx<P> = { params: Promise<P> };

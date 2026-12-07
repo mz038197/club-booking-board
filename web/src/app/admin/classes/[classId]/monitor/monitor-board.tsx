@@ -13,7 +13,8 @@ import { CellDialog } from "@/components/board/CellDialog";
 /**
  * The 投影監看頁: the live board on the monitor endpoint, plus the teacher-only
  * 投影顯示設定, 教師保留 (設保留／解除保留 under each 日展開 cell) and 刪除海報
- * (under a 預約's 海報).
+ * (under a 預約's 海報). When the 課堂 ends (403), the board stops and the page re-renders
+ * to show 「課堂已結束」.
  */
 export function MonitorBoard({
   classId,
@@ -109,6 +110,7 @@ export function MonitorBoard({
         initialFollow={initialFollow}
         onFollowChange={(follow) => void save({ auto_follow: follow })}
         onUnauthorized={toLogin}
+        onForbidden={() => router.refresh()}
         cellAction={(slot, refresh) => {
           const dialog = cellDialogFor(slot);
           return dialog ? (

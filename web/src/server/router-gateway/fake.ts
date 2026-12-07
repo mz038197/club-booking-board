@@ -157,6 +157,13 @@ export function createFakeGateway(env: Env): RouterGateway {
       return { ok: true, teacher: { userId: teacher.userId, displayName: teacher.displayName } };
     },
 
+    async classSessionStatus(classSessionId) {
+      const inProgress = Object.values(FAKE_CLASSES).some((c) =>
+        c.classSessions.some((s) => s.id === classSessionId),
+      );
+      return { ok: true, inProgress };
+    },
+
     async teacherClasses(userId) {
       const teacher = findFakeTeacher(userId);
       return {

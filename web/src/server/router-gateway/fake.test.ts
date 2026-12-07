@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { FAKE_KEYS, createFakeGateway } from "./fake";
+import {
+  FAKE_CLASS_SESSION_ID,
+  FAKE_KEYS,
+  FAKE_NEXT_CLASS_SESSION_ID,
+  FAKE_OTHER_CLASS_SESSION_ID,
+  createFakeGateway,
+} from "./fake";
 import { gatewayFromEnv } from "./index";
 
 describe("fake router gateway", () => {
@@ -13,6 +19,13 @@ describe("fake router gateway", () => {
       ok: false,
       reason: "invalid",
     });
+  });
+
+  it("says the 課堂 of FAKE_CLASSES are in progress, and no other", async () => {
+    const gateway = createFakeGateway({});
+    expect(await gateway.classSessionStatus(FAKE_CLASS_SESSION_ID)).toEqual({ ok: true, inProgress: true });
+    expect(await gateway.classSessionStatus(FAKE_OTHER_CLASS_SESSION_ID)).toEqual({ ok: true, inProgress: true });
+    expect(await gateway.classSessionStatus(FAKE_NEXT_CLASS_SESSION_ID)).toEqual({ ok: true, inProgress: false });
   });
 
   it.each([

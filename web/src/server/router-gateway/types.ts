@@ -49,6 +49,14 @@ export type TeacherClasses =
   | { ok: true; isAdmin: boolean; classes: TeacherClass[] }
   | { ok: false; reason: "unavailable" };
 
+/**
+ * Whether one 課堂 is 進行中 (router Class Session Status, router ADR 0102). A 課堂
+ * that does not exist is not 進行中.
+ */
+export type ClassSessionStatus =
+  | { ok: true; inProgress: boolean }
+  | { ok: false; reason: "unavailable" };
+
 /** `invalid`: the code, PKCE verifier or ID token was not accepted. */
 export type TeacherLogin =
   | { ok: true; teacher: Teacher }
@@ -76,6 +84,8 @@ export interface RouterGateway {
   completeTeacherLogin(finish: TeacherLoginFinish): Promise<TeacherLogin>;
   /** The 進行中 班級 (with their 進行中 課堂) a user may manage, asked with our Service Credential; cached 60 s. */
   teacherClasses(userId: number): Promise<TeacherClasses>;
+  /** Whether a 課堂 is 進行中, asked with our Service Credential; cached 60 s. */
+  classSessionStatus(classSessionId: number): Promise<ClassSessionStatus>;
 }
 
 /** OAuth Client id of the teacher admin, registered in the router (router ADR 0094). */

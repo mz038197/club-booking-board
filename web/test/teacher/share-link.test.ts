@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FAKE_KEYS, FAKE_TEACHERS } from "@/server/router-gateway/fake";
-import type { Teacher } from "@/server/router-gateway";
+import { FAKE_KEYS, FAKE_TEACHERS, createFakeGateway } from "@/server/router-gateway/fake";
+import { createRouterGateway } from "@/server/router-gateway/real";
+import type { ClassSessionStatus, RouterGateway, Teacher } from "@/server/router-gateway";
 import { addSlots, createSession } from "@/server/sessions";
+import { SHARE_LINK_GONE } from "@/server/share-links";
 import { setupTestApp, type TestApp } from "../helpers/app";
 import { teacherCookie } from "../helpers/teacher";
 
@@ -171,6 +173,118 @@ describe("學生分享連結 — 失效", () => {
     const res = await app.request("GET", `/api/share/${firstLink.token}`);
     expect(res.status).toBe(200);
     expect((await res.json()).session.name).toBe("第一堂");
+  });
+});
+
+describe("學生分享連結 — 跟著課堂失效 (ADR 0007)", () => {
+  /** The fake gateway, but with 課堂 status set by the test. */
+  function gatewayWithStatus(status: () => ClassSessionStatus): RouterGateway {
+    return { ...createFakeGateway({}), classSessionStatus: async () => status() };
+  }
+
+  it("works while the 課堂 is in progress", async () => {
+    app = await setupTestApp();
+    const session = await classWithSession();
+    const link = await generate(session.id);
+
+    expect((await app.request("GET", `/api/share/${link.token}`)).status).toBe(200);
+  });
+
+  it("answers like an expired link once the 課堂 is no longer in progress", async () => {
+    let status: ClassSessionStatus = { ok: true, inProgress: true };
+    app = await setupTestApp({ gateway: gatewayWithStatus(() => status) });
+    const session = await classWithSession();
+    const link = await generate(session.id);
+    expect((await app.request("GET", `/api/share/${link.token}`)).status).toBe(200);
+
+    status = { ok: true, inProgress: false };
+    const res = await app.request("GET", `/api/share/${link.token}`);
+
+    expect(res.status).toBe(404);
+    expect(await res.json()).toMatchObject({ code: "NOT_FOUND", message: SHARE_LINK_GONE });
+  });
+
+  it("asks the router about the link's own 課堂", async () => {
+    const asked: number[] = [];
+    const gateway: RouterGateway = {
+      ...createFakeGateway({}),
+      classSessionStatus: async (id) => {
+        asked.push(id);
+        return { ok: true, inProgress: id === 789 };
+      },
+    };
+    app = await setupTestApp({ gateway });
+    const ours = await classWithSession("第一堂", 789);
+    const other = await classWithSession("第二堂", 790);
+    const ourLink = await generate(ours.id);
+    const otherLink = await generate(other.id, FAKE_TEACHERS.admin);
+
+    expect((await app.request("GET", `/api/share/${ourLink.token}`)).status).toBe(200);
+    expect((await app.request("GET", `/api/share/${otherLink.token}`)).status).toBe(404);
+    expect(asked).toEqual([789, 790]);
+  });
+
+  it("follows the router within 60 seconds", async () => {
+    let now = new Date("2026-12-16T03:00:00Z");
+    let inProgress = true;
+    const real = createRouterGateway({
+      routerUrl: "https://router.test",
+      serviceCredential: "svc",
+      fetch: (async () =>
+        Response.json({ in_progress: inProgress, class_session_id: 789 })) as unknown as typeof fetch,
+      now: () => now.getTime(),
+      log: () => {},
+    });
+    // Teacher login and class lookups stay on the fake; only the 課堂 status is real.
+    app = await setupTestApp({
+      gateway: { ...createFakeGateway({}), classSessionStatus: real.classSessionStatus },
+      now: () => now,
+    });
+    const session = await classWithSession();
+    const link = await generate(session.id);
+    expect((await app.request("GET", `/api/share/${link.token}`)).status).toBe(200);
+
+    inProgress = false; // the 課堂 ends in the router
+    now = new Date("2026-12-16T03:00:30Z");
+    expect((await app.request("GET", `/api/share/${link.token}`)).status).toBe(200);
+
+    now = new Date("2026-12-16T03:01:00Z");
+    expect((await app.request("GET", `/api/share/${link.token}`)).status).toBe(404);
+  });
+
+  it("answers 503 ROUTER_UNAVAILABLE, not 失效, when the router cannot answer", async () => {
+    let status: ClassSessionStatus = { ok: true, inProgress: true };
+    app = await setupTestApp({ gateway: gatewayWithStatus(() => status) });
+    const session = await classWithSession();
+    const link = await generate(session.id);
+
+    status = { ok: false, reason: "unavailable" };
+    const res = await app.request("GET", `/api/share/${link.token}`);
+
+    expect(res.status).toBe(503);
+    expect((await res.json()).code).toBe("ROUTER_UNAVAILABLE");
+
+    status = { ok: true, inProgress: true };
+    expect((await app.request("GET", `/api/share/${link.token}`)).status).toBe(200);
+  });
+
+  it("does not ask the router for an expired or unknown link", async () => {
+    let clock = new Date("2026-12-16T03:00:00Z");
+    let asked = 0;
+    app = await setupTestApp({
+      gateway: gatewayWithStatus(() => {
+        asked += 1;
+        return { ok: false, reason: "unavailable" };
+      }),
+      now: () => clock,
+    });
+    const session = await classWithSession();
+    const link = await generate(session.id);
+    clock = new Date("2026-12-16T15:00:00Z");
+
+    expect((await app.request("GET", `/api/share/${link.token}`)).status).toBe(404);
+    expect((await app.request("GET", `/api/share/${"A".repeat(43)}`)).status).toBe(404);
+    expect(asked).toBe(0);
   });
 });
 

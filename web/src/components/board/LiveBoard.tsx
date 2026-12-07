@@ -16,6 +16,7 @@ import { newlyBooked } from "@/board/live";
 import { parseSlotId } from "@/board/slotId";
 import type { BoardSnapshot, MonitorCall, MonitorRosterEntry } from "@/board/snapshot";
 import type { BoardSlot } from "@/board/types";
+import { answerMessage } from "@/client/api-answer";
 import s from "./board.module.css";
 
 /**
@@ -162,9 +163,9 @@ export function LiveBoard({
           return;
         }
         if (res.status === 403 && forbiddenRef.current) {
-          const err = (await res.json().catch(() => null)) as { message?: string } | null;
+          const message = await answerMessage(res, "沒有權限查看這個看板");
           if (stopped) return;
-          setError(err?.message ?? "沒有權限查看這個看板");
+          setError(message);
           forbiddenRef.current();
           return;
         }

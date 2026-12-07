@@ -119,7 +119,7 @@ describe("POST /api/v1/bookings — 預約", () => {
 });
 
 describe("GET /api/v1/bookings — 我的預約", () => {
-  it("lists only the calling student's 預約 in the 目前堂課", async () => {
+  it("lists only the calling student's 預約 in the 堂課 of their 課堂", async () => {
     const mine = await (await book(FAKE_KEYS.studentA, A102)).json();
     await book(FAKE_KEYS.studentB, A101);
 

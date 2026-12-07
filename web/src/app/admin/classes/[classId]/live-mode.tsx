@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
+import { answerMessage, CLASS_SESSION_ENDED_NOTICE } from "@/client/api-answer";
 import type { AdminLogEntry } from "@/server/admin-log";
 import type { SessionBooking } from "@/server/bookings";
 import type { SessionStats } from "@/server/live";
@@ -57,10 +58,9 @@ export function LiveMode({
       const res = await fetch(`/api/teacher/sessions/${data.sessionId}`, { cache: "no-store" }).catch(() => null);
       if (stopped) return;
       if (res?.status === 403) {
-        const err = (await res.json().catch(() => null)) as { message?: string } | null;
         stopped = true;
         window.clearInterval(t);
-        setEnded(err?.message ?? "課堂已結束");
+        setEnded(await answerMessage(res, CLASS_SESSION_ENDED_NOTICE));
         return;
       }
       router.refresh();

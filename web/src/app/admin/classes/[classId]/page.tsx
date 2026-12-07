@@ -9,7 +9,7 @@ import { agentBuilderSettings } from "@/server/public-urls";
 import { getDeps } from "@/server/deps";
 import { statsOf } from "@/server/live";
 import { rosterOf } from "@/server/students";
-import { managedClass } from "@/server/http/teacher-auth";
+import { CLASS_SESSION_ENDED_NOTICE, managedClass } from "@/server/http/teacher-auth";
 import { boardOf, classSessionChoices, sessionById } from "@/server/sessions";
 import { shareLinkOf } from "@/server/share-links";
 import { requireTeacherPage } from "@/server/teacher-page";
@@ -75,13 +75,15 @@ export default async function ClassPage({
     copySource: c.copySource,
   }));
   const wanted = (await searchParams).class_session;
-  if (typeof wanted === "string" && !classSessions.some((s) => String(s.id) === wanted)) {
+  // `?class_session=` as a 課堂 id; a value that is not an id matches no 課堂.
+  const wantedId = typeof wanted === "string" ? (/^\d{1,9}$/.test(wanted) ? Number(wanted) : Number.NaN) : null;
+  if (wantedId !== null && !classSessions.some((s) => s.id === wantedId)) {
     return (
       <>
         <AdminHeader access={access} classId={cls.id} />
         <main style={{ maxWidth: 720, margin: "0 auto", padding: "32px 16px" }}>
           <div style={{ ...ui.card, display: "grid", gap: 12 }}>
-            <h1 style={{ fontSize: 18, fontWeight: 600, margin: 0 }}>課堂已結束</h1>
+            <h1 style={{ fontSize: 18, fontWeight: 600, margin: 0 }}>{CLASS_SESSION_ENDED_NOTICE}</h1>
             <p style={{ ...ui.muted, margin: 0 }}>這個課堂已經不是進行中，不能再操作它的堂課。</p>
             <Link href={`/admin/classes/${cls.id}`} style={{ ...ui.buttonOutline, width: "fit-content" }}>
               回到{cls.name}
@@ -91,7 +93,7 @@ export default async function ClassPage({
       </>
     );
   }
-  const picked = classSessions.find((s) => String(s.id) === wanted) ?? classSessions[0] ?? null;
+  const picked = classSessions.find((s) => s.id === wantedId) ?? classSessions[0] ?? null;
   const session = picked?.session ? await sessionById(db, picked.session.id) : null;
   const h = await headers();
   const origin = `${h.get("x-forwarded-proto") ?? "http"}://${h.get("x-forwarded-host") ?? h.get("host")}`;

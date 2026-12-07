@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { Deps } from "../deps";
 import type { ClassSessionRef, Teacher, TeacherClass } from "../router-gateway";
+import { CLASS_SESSION_ENDED_NOTICE } from "@/client/api-answer";
 import { ApiError } from "./errors";
 import { ROUTER_UNAVAILABLE_NOTICE } from "./student-auth";
 
@@ -10,7 +11,7 @@ export const TEACHER_SESSION_SECONDS = 12 * 60 * 60;
 
 export const LOGIN_REQUIRED_NOTICE = "請先登入教師後台";
 export const NOT_YOUR_CLASS_NOTICE = "你沒有管理這個班級的權限";
-export const CLASS_SESSION_ENDED_NOTICE = "課堂已結束";
+export { CLASS_SESSION_ENDED_NOTICE };
 
 /** What a teacher request may touch, decided per request by the router (cached 60 s). */
 export type TeacherAccess = {

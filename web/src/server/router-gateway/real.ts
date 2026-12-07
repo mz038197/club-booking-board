@@ -1,5 +1,6 @@
 import { createHash, type JsonWebKey } from "node:crypto";
 import { verifyIdToken } from "./id-token";
+import { ttlCache } from "./ttl-cache";
 import {
   INVALID_NOTICE,
   KEY_PREFIX,
@@ -12,7 +13,6 @@ import {
   type ClassSessionStatus,
   type RefusalReason,
   type RouterGateway,
-  type Student,
   type StudentKeyCheck,
   type TeacherClass,
   type TeacherClasses,
@@ -26,9 +26,8 @@ const TEACHER_CLASSES_PATH = "/internal/teacher-classes";
 const CLASS_SESSION_STATUS_PATH = "/internal/class-session-status";
 const AUTHORIZE_PATH = "/oauth/authorize";
 const DISCOVERY_PATH = "/.well-known/openid-configuration";
-const PASS_CACHE_MS = 60_000;
-const CLASSES_CACHE_MS = 60_000;
-const STATUS_CACHE_MS = 60_000;
+/** Each router answer (Key Check pass, class lookup, Class Session Status) is cached 60 s. */
+const CACHE_MS = 60_000;
 const DEFAULT_TIMEOUT_MS = 3_000;
 const ROUTER_REASONS: readonly RefusalReason[] = ["invalid", "disabled", "not_started", "expired"];
 
@@ -59,12 +58,14 @@ export function createRouterGateway(options: RouterGatewayOptions): RouterGatewa
   const now = options.now ?? Date.now;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const log = options.log ?? ((line: string) => console.error(line));
-  // SHA-256 of the key -> accepted student and expiry. Never the key itself.
-  const passes = new Map<string, { student: Student; until: number }>();
-  // user id -> answered class lookup and expiry.
-  const classLookups = new Map<number, { answer: TeacherClasses; until: number }>();
-  // 課堂 id -> answered status and expiry.
-  const statuses = new Map<number, { answer: ClassSessionStatus; until: number }>();
+  // Only answers with `ok: true` are cached; a failed call is asked again next time.
+  const answered = (answer: { ok: boolean }) => answer.ok;
+  // SHA-256 of the key -> accepted student. Never the key itself.
+  const passes = ttlCache<string, StudentKeyCheck>(CACHE_MS, now);
+  // user id -> answered class lookup.
+  const classLookups = ttlCache<number, TeacherClasses>(CACHE_MS, now);
+  // 課堂 id -> answered status.
+  const statuses = ttlCache<number, ClassSessionStatus>(CACHE_MS, now);
 
   /** One router request; the whole exchange (headers and body) must finish within the timeout. */
   async function exchange(url: string, init: RequestInit): Promise<Exchange> {
@@ -149,40 +150,15 @@ export function createRouterGateway(options: RouterGatewayOptions): RouterGatewa
         return { ok: false, reason: "invalid", message: INVALID_NOTICE };
       }
       const digest = createHash("sha256").update(key).digest("hex");
-      const cached = passes.get(digest);
-      if (cached && now() < cached.until) return { ok: true, student: cached.student };
-
-      const answer = await askKeyCheck(key);
-      if (answer.ok) {
-        const t = now();
-        for (const [d, pass] of passes) if (t >= pass.until) passes.delete(d);
-        passes.set(digest, { student: answer.student, until: t + PASS_CACHE_MS });
-      }
-      return answer;
+      return passes.get(digest, () => askKeyCheck(key), answered);
     },
 
-    async teacherClasses(userId) {
-      const cached = classLookups.get(userId);
-      if (cached && now() < cached.until) return cached.answer;
-      const answer = await askClasses(userId);
-      if (answer.ok) {
-        const t = now();
-        for (const [id, entry] of classLookups) if (t >= entry.until) classLookups.delete(id);
-        classLookups.set(userId, { answer, until: t + CLASSES_CACHE_MS });
-      }
-      return answer;
+    teacherClasses(userId) {
+      return classLookups.get(userId, () => askClasses(userId), answered);
     },
 
-    async classSessionStatus(classSessionId) {
-      const cached = statuses.get(classSessionId);
-      if (cached && now() < cached.until) return cached.answer;
-      const answer = await askStatus(classSessionId);
-      if (answer.ok) {
-        const t = now();
-        for (const [id, entry] of statuses) if (t >= entry.until) statuses.delete(id);
-        statuses.set(classSessionId, { answer, until: t + STATUS_CACHE_MS });
-      }
-      return answer;
+    classSessionStatus(classSessionId) {
+      return statuses.get(classSessionId, () => askStatus(classSessionId), answered);
     },
 
     teacherLoginUrl({ redirectUri, state, codeChallenge }) {

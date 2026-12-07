@@ -15,8 +15,9 @@ import {
 /**
  * Teacher route wrappers. Every teacher endpoint keyed by a 班級 uses `classRoute`;
  * every endpoint keyed by a 堂課 (`/api/teacher/sessions/:id/...`) uses `sessionRoute`.
- * Both answer 401 without a login and 403 FORBIDDEN for a 班級 not in the teacher's 進行中 list;
- * `sessionRoute` answers 403 CLASS_SESSION_ENDED 「課堂已結束」 for a 堂課 whose 課堂 is no longer listed,
+ * Both answer 401 without a login and 403 FORBIDDEN for a 班級 not in the teacher's 進行中 list,
+ * except that `sessionRoute` answers 403 CLASS_SESSION_ENDED when the router says the 堂課's 課堂
+ * is not 進行中 (the whole 班級 ended). `sessionRoute` also answers 403 CLASS_SESSION_ENDED 「課堂已結束」 for a 堂課 whose 課堂 is no longer listed,
  * and for a write (any method but GET and HEAD) to a 堂課 whose 課堂 is 已結束: it is read-only (ADR 0008).
  */
 
@@ -58,7 +59,7 @@ export function sessionRoute<P extends { id: string }>(
     const params = await ctx.params;
     const session = isUuid(params.id) ? await sessionById(deps.db, params.id) : null;
     if (!session) throw new ApiError(404, "NOT_FOUND", "找不到這個堂課");
-    requireSessionAccess(access, session, READ_METHODS.has(req.method) ? "read" : "write");
+    await requireSessionAccess(access, session, READ_METHODS.has(req.method) ? "read" : "write", deps.gateway);
     return fn({ req, deps, access, session, params });
   });
 }

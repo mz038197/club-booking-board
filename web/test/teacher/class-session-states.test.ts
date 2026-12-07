@@ -111,13 +111,13 @@ describe("a 未開始 課堂 — the teacher prepares its 堂課", () => {
     expect(res.status).toBe(404);
   });
 
-  it("still answers 不是你的班級 to a teacher who does not manage the 班級", async () => {
+  it("refuses a teacher who does not manage the 班級 with 「課堂已結束」: class-session-status says only that it is not 進行中", async () => {
     const id = await prepare();
 
     const res = await call("GET", `/api/teacher/sessions/${id}`, undefined, otherTeacher);
 
     expect(res.status).toBe(403);
-    expect((await res.json()).code).toBe("FORBIDDEN");
+    expect((await res.json()).code).toBe("CLASS_SESSION_ENDED");
   });
 });
 
@@ -177,5 +177,61 @@ describe("an 已結束 課堂", () => {
     const res = await app.request("GET", `/api/share/${token}`);
 
     expect(res.status).toBe(404);
+  });
+});
+
+describe("a 堂課 whose 班級 is not in the teacher's list (ADR 0008)", () => {
+  /** The fake router after 班級 56 ended as a whole: no teacher lists it, and its 課堂 is not 進行中. */
+  function classEnded(): RouterGateway {
+    const fake = createFakeGateway({});
+    return {
+      ...fake,
+      async teacherClasses(userId) {
+        const answer = await fake.teacherClasses(userId);
+        if (!answer.ok) return answer;
+        return { ...answer, classes: answer.classes.filter((c) => c.id !== 56) };
+      },
+      async classSessionStatus() {
+        return { ok: true, inProgress: false };
+      },
+    };
+  }
+
+  it("answers 403 CLASS_SESSION_ENDED 「課堂已結束」 to its teacher when the whole 班級 ended", async () => {
+    app = await setupTestApp({ gateway: classEnded() });
+    const session = await createSession(app.db, { classId: 56, classSessionId: IN_PROGRESS, name: "這週" });
+
+    for (const method of ["GET", "POST"]) {
+      const path = method === "GET" ? `/api/teacher/sessions/${session.id}` : `/api/teacher/sessions/${session.id}/reset`;
+      const res = await call(method, path, method === "POST" ? {} : undefined);
+      expect(res.status, method).toBe(403);
+      expect(await res.json(), method).toEqual({ code: "CLASS_SESSION_ENDED", message: "課堂已結束" });
+    }
+  });
+
+  it("still answers 403 FORBIDDEN 「你沒有管理這個班級的權限」 to another teacher while the 課堂 is 進行中", async () => {
+    app = await setupTestApp();
+    const session = await createSession(app.db, { classId: 56, classSessionId: IN_PROGRESS, name: "這週" });
+
+    const res = await call("GET", `/api/teacher/sessions/${session.id}`, undefined, otherTeacher);
+
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ code: "FORBIDDEN", message: "你沒有管理這個班級的權限" });
+  });
+
+  it("answers 503 ROUTER_UNAVAILABLE when the router cannot say whether the 課堂 is 進行中", async () => {
+    const gateway: RouterGateway = {
+      ...classEnded(),
+      async classSessionStatus() {
+        return { ok: false, reason: "unavailable" };
+      },
+    };
+    app = await setupTestApp({ gateway });
+    const session = await createSession(app.db, { classId: 56, classSessionId: IN_PROGRESS, name: "這週" });
+
+    const res = await call("GET", `/api/teacher/sessions/${session.id}`);
+
+    expect(res.status).toBe(503);
+    expect((await res.json()).code).toBe("ROUTER_UNAVAILABLE");
   });
 });

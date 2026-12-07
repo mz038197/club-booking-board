@@ -1,8 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { getDeps } from "@/server/deps";
-import { CLASS_SESSION_ENDED_NOTICE, managedClass, managedClassSession } from "@/server/http/teacher-auth";
+import { notFound, redirect } from "next/navigation";
+import { loginErrorPath } from "@/auth/login-paths";
+import { getDeps, type Deps } from "@/server/deps";
+import {
+  CLASS_SESSION_ENDED_NOTICE,
+  managedClass,
+  managedClassSession,
+  NOT_YOUR_CLASS_NOTICE,
+  outsideClassRefusal,
+} from "@/server/http/teacher-auth";
 import { classSessionChoices, sessionById } from "@/server/sessions";
 import { requireTeacherPage } from "@/server/teacher-page";
 import { isUuid } from "@/server/uuid";
@@ -30,10 +37,10 @@ export default async function MonitorPage({
   const raw = (await params).classId;
   if (!/^\d{1,9}$/.test(raw)) notFound();
   const cls = managedClass(access, Number(raw));
-  if (!cls) return <Notice title="你沒有管理這個班級的權限" />;
-
   const deps = await getDeps();
   const wanted = (await searchParams).session;
+  if (!cls) return outsideClassNotice(deps, Number(raw), typeof wanted === "string" ? wanted : null);
+
   let sessionId: string | null = typeof wanted === "string" ? wanted : null;
   if (sessionId === null) {
     const choices = await classSessionChoices(deps.db, cls);
@@ -58,6 +65,22 @@ export default async function MonitorPage({
       readOnly={managed.readOnly}
     />
   );
+}
+
+/**
+ * The notice for a 班級 not in the teacher's list. When the page shows one of its 堂課 and the
+ * router says that 課堂 is not 進行中, the whole 班級 ended: 「課堂已結束」, not 「沒有權限」 (ADR 0008).
+ */
+async function outsideClassNotice(deps: Deps, classId: number, sessionId: string | null) {
+  const session = sessionId && isUuid(sessionId) ? await sessionById(deps.db, sessionId) : null;
+  if (session?.classId === classId) {
+    const refusal = await outsideClassRefusal(deps.gateway, session.classSessionId);
+    if (refusal.code === "ROUTER_UNAVAILABLE") redirect(loginErrorPath("router_unavailable"));
+    if (refusal.code === "CLASS_SESSION_ENDED") {
+      return <Notice title={CLASS_SESSION_ENDED_NOTICE} detail="這個堂課的課堂已經結束，投影監看頁停止更新。" />;
+    }
+  }
+  return <Notice title={NOT_YOUR_CLASS_NOTICE} />;
 }
 
 function Notice({ title, detail, classId }: { title: string; detail?: string; classId?: number }) {

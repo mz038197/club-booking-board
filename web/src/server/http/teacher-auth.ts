@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { Deps } from "../deps";
-import type { ClassSessionRef, Teacher, TeacherClass } from "../router-gateway";
+import type { ClassSessionRef, RouterGateway, Teacher, TeacherClass } from "../router-gateway";
 import { CLASS_SESSION_ENDED_NOTICE } from "@/client/api-answer";
 import { ApiError } from "./errors";
 import { ROUTER_UNAVAILABLE_NOTICE } from "./student-auth";
@@ -162,17 +162,36 @@ export function managedClassSession(
 export type SessionAccessKind = "read" | "write";
 
 /**
- * Like `managedClassSession`, but throws 403: FORBIDDEN 「你沒有管理這個班級的權限」 when the
- * 班級 is not in the teacher's 進行中 list; CLASS_SESSION_ENDED 「課堂已結束」 when the 班級 is
- * but its 課堂 is no longer listed, or is 已結束 and `kind` is "write" (ADR 0007, 0008).
+ * Why a teacher may not touch a 堂課 whose 班級 is not in their list (ADR 0008). A 班級 that
+ * ended as a whole leaves the list, so ask the router about the 課堂: not 進行中 → 403
+ * CLASS_SESSION_ENDED 「課堂已結束」; still 進行中 → 403 FORBIDDEN 「你沒有管理這個班級的權限」;
+ * the router cannot say → 503 ROUTER_UNAVAILABLE. Another teacher learns only that a 課堂 ended.
  */
-export function requireSessionAccess(
+export async function outsideClassRefusal(
+  gateway: Pick<RouterGateway, "classSessionStatus">,
+  classSessionId: number,
+): Promise<ApiError> {
+  const status = await gateway.classSessionStatus(classSessionId);
+  if (!status.ok) return new ApiError(503, "ROUTER_UNAVAILABLE", ROUTER_UNAVAILABLE_NOTICE);
+  return status.inProgress
+    ? new ApiError(403, "FORBIDDEN", NOT_YOUR_CLASS_NOTICE)
+    : new ApiError(403, "CLASS_SESSION_ENDED", CLASS_SESSION_ENDED_NOTICE);
+}
+
+/**
+ * Like `managedClassSession`, but throws when the teacher may not do `kind`: the
+ * `outsideClassRefusal` when the 班級 is not in the teacher's 進行中 list; 403
+ * CLASS_SESSION_ENDED 「課堂已結束」 when the 班級 is but its 課堂 is no longer listed, or is
+ * 已結束 and `kind` is "write" (ADR 0007, 0008).
+ */
+export async function requireSessionAccess(
   access: TeacherAccess,
   session: { classId: number; classSessionId: number },
   kind: SessionAccessKind,
-): { cls: TeacherClass; classSession: ClassSessionRef; readOnly: boolean } {
+  gateway: Pick<RouterGateway, "classSessionStatus">,
+): Promise<{ cls: TeacherClass; classSession: ClassSessionRef; readOnly: boolean }> {
   const found = managedClassSession(access, session);
   if (found && !(found.readOnly && kind === "write")) return found;
-  if (!managedClass(access, session.classId)) throw new ApiError(403, "FORBIDDEN", NOT_YOUR_CLASS_NOTICE);
+  if (!managedClass(access, session.classId)) throw await outsideClassRefusal(gateway, session.classSessionId);
   throw new ApiError(403, "CLASS_SESSION_ENDED", CLASS_SESSION_ENDED_NOTICE);
 }

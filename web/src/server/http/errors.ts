@@ -4,6 +4,7 @@ export type ErrorCode =
   | "UNAUTHORIZED"
   | "NOT_A_STUDENT"
   | "FORBIDDEN"
+  | "CLASS_SESSION_ENDED"
   | "BOOKING_CLOSED"
   | "ROUTER_UNAVAILABLE"
   | "SLOT_TAKEN"

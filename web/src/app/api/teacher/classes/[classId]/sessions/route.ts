@@ -53,7 +53,7 @@ export const POST = classRoute(async (args) => {
   const input = { classId: cls.id, classSessionId, name };
   const copy = body.copy_previous === true;
   const session = copy
-    ? await copySession(deps.db, { ...input, now: deps.now() })
+    ? await copySession(deps.db, { ...input, classSessions: cls.classSessions, now: deps.now() })
     : await createSession(deps.db, input);
   await logAction(
     args,

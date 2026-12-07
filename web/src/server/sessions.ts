@@ -101,20 +101,29 @@ const COPIED_SETTING_COLUMNS = ["per_student_limit", "mask_names", "auto_follow"
 export const NO_COPY_SOURCE_NOTICE = "這個班級在這個課堂之前沒有可複製的堂課";
 
 /**
- * The 堂課 that 複製堂課 into `classSessionId` takes from: the 堂課 of the latest 課堂 of
- * the same 班級 before it. The router gives 課堂 ids in creation order, so 「before」 is a
- * smaller id. `null` when there is none.
+ * The 堂課 that 複製堂課 into `classSessionId` takes from (ADR 0008): of the 班級's 課堂
+ * (`classSessions`, from teacher-classes) that start before it and have a 堂課, the latest.
+ * 已結束 課堂 count. The order is `session_at`, not the 課堂 id: a back-filled 課堂 has a
+ * larger id. `null` when there is none.
  */
 export async function copySourceFor(
   db: Db,
-  input: { classId: number; classSessionId: number },
+  input: { classId: number; classSessionId: number; classSessions: readonly ClassSessionRef[] },
 ): Promise<Session | null> {
-  const [row] = await db.query<SessionRow>(
+  const { ordered } = arrangeClassSessions(input.classSessions);
+  const target = ordered.find((s) => s.id === input.classSessionId);
+  if (!target) return null;
+  const earlier = ordered
+    .filter((s) => Date.parse(s.sessionAt) < Date.parse(target.sessionAt))
+    .map((s) => s.id);
+  if (earlier.length === 0) return null;
+  const rows = await db.query<SessionRow>(
     `SELECT ${sessionCols()} FROM sessions
-      WHERE class_id = $1 AND class_session_id < $2
-      ORDER BY class_session_id DESC LIMIT 1`,
-    [input.classId, input.classSessionId],
+      WHERE class_id = $1 AND class_session_id = ANY($2::integer[])`,
+    [input.classId, earlier],
   );
+  const latest = earlier.findLast((id) => rows.some((r) => r.class_session_id === id));
+  const row = rows.find((r) => r.class_session_id === latest);
   return row ? toSession(row) : null;
 }
 
@@ -127,7 +136,13 @@ export async function copySourceFor(
  */
 export async function copySession(
   db: Db,
-  input: { classId: number; classSessionId: number; name: string; now: Date },
+  input: {
+    classId: number;
+    classSessionId: number;
+    classSessions: readonly ClassSessionRef[];
+    name: string;
+    now: Date;
+  },
 ): Promise<Session> {
   return db.transaction(async (tx) => {
     const source = await copySourceFor(tx, input);
@@ -236,7 +251,9 @@ export async function classSessionChoices(
     ordered.map(async (cs) => {
       const session = existingSessions.find((s) => s.classSessionId === cs.id) ?? null;
       const source =
-        session || cs.status === "ended" ? null : await copySourceFor(db, { classId: cls.id, classSessionId: cs.id });
+        session || cs.status === "ended"
+          ? null
+          : await copySourceFor(db, { classId: cls.id, classSessionId: cs.id, classSessions: ordered });
       return {
         id: cs.id,
         name: cs.name,

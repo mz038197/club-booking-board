@@ -35,7 +35,7 @@ describe("GET /api/teacher/classes/:classId/sessions — 班級的進行中課�
     const res = await app.request("GET", "/api/teacher/classes/56/sessions", asTeacher());
 
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ class_sessions: [{ id: 789, name: "第 5 堂", session: null }] });
+    expect(await res.json()).toEqual({ class_sessions: [{ id: 789, name: "第 5 堂", session: null, copy_source: null }] });
   });
 
   it("shows the 堂課 of a 課堂 once it is made", async () => {
@@ -45,7 +45,7 @@ describe("GET /api/teacher/classes/:classId/sessions — 班級的進行中課�
 
     expect(await res.json()).toEqual({
       class_sessions: [
-        { id: 789, name: "第 5 堂", session: { id: made.id, name: "12/16 社團教室", slot_count: 0 } },
+        { id: 789, name: "第 5 堂", session: { id: made.id, name: "12/16 社團教室", slot_count: 0 }, copy_source: null },
       ],
     });
   });

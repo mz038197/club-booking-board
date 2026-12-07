@@ -29,7 +29,7 @@ export const POST = studentRoute("bookSlot", async ({ req, deps, student, sessio
   return Response.json(booking, { status: 201 });
 });
 
-/** listMyBookings: 列出我在目前堂課的預約. */
+/** listMyBookings: 列出我在我課堂的堂課的預約. */
 export const GET = studentRoute("listMyBookings", async ({ deps, student, session }) => {
   const bookings = await bookingsOf(deps.db, session.id, student.studentId);
   return Response.json({ session: { id: session.id, name: session.name }, bookings });

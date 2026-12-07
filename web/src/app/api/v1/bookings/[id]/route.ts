@@ -4,7 +4,7 @@ import { studentRoute } from "@/server/http/student-route";
 
 export const dynamic = "force-dynamic";
 
-/** cancelBooking: 取消我在目前堂課的一筆預約. */
+/** cancelBooking: 取消我在我課堂的堂課的一筆預約. */
 export const DELETE = studentRoute<{ id: string }>(
   "cancelBooking",
   async ({ deps, student, session, log }, { id }) => {

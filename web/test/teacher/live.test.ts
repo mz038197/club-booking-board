@@ -25,7 +25,7 @@ beforeEach(async () => {
   app = await setupTestApp({ now: () => clock });
   const res = await app.request("POST", "/api/teacher/classes/56/sessions", {
     ...as(),
-    body: { name: "12/09 社團教室" },
+    body: { class_session_id: 789, name: "12/09 社團教室" },
   });
   sessionId = (await res.json()).session.id;
   await app.request("POST", `/api/teacher/sessions/${sessionId}/slots/generate`, {
@@ -174,9 +174,9 @@ describe("預約列表與強制取消", () => {
 
   it("answers 404 NOT_FOUND for an unknown 預約 or one of another 堂課", async () => {
     const a = await book(FAKE_KEYS.studentA, A101);
-    const other = await app.request("POST", "/api/teacher/classes/56/sessions", {
-      ...as(),
-      body: { name: "下週" },
+    const other = await app.request("POST", "/api/teacher/classes/57/sessions", {
+      ...as(admin),
+      body: { class_session_id: 790, name: "週三" },
     });
     const otherId = (await other.json()).session.id;
 
@@ -185,7 +185,7 @@ describe("預約列表與強制取消", () => {
       `/api/teacher/sessions/${sessionId}/bookings/00000000-0000-4000-8000-000000000000`,
       `/api/teacher/sessions/${otherId}/bookings/${a}`,
     ]) {
-      const res = await app.request("DELETE", path, as());
+      const res = await app.request("DELETE", path, as(admin));
       expect(res.status).toBe(404);
       expect((await res.json()).code).toBe("NOT_FOUND");
     }
@@ -214,16 +214,14 @@ describe("GET /api/teacher/sessions/:id/admin-log — 教師操作紀錄", () =>
     });
   });
 
-  it("records the 課前準備 actions: create 堂課, 可借清單 changes, set 目前堂課", async () => {
+  it("records the 課前準備 actions: create 堂課, 可借清單 changes", async () => {
     await app.request("DELETE", `/api/teacher/sessions/${sessionId}/slots/${encodeURIComponent(B201)}`, as());
     await app.request("PUT", `/api/teacher/sessions/${sessionId}/slots`, {
       ...as(),
       body: { slots: [{ date: "2026-12-09", start: "13:00", end: "14:00", room: "A101" }] },
     });
-    await app.request("POST", `/api/teacher/sessions/${sessionId}/current`, as());
 
     expect(await actions()).toEqual([
-      "makeCurrent",
       "replaceSlots",
       "removeSlot",
       "setRules",
@@ -291,13 +289,13 @@ describe("GET /api/teacher/sessions/:id/admin-log — 教師操作紀錄", () =>
   });
 
   it("keeps each 堂課's log separate", async () => {
-    const res = await app.request("POST", "/api/teacher/classes/56/sessions", {
-      ...as(),
-      body: { name: "下週", copy_from: sessionId },
+    const res = await app.request("POST", "/api/teacher/classes/57/sessions", {
+      ...as(admin),
+      body: { class_session_id: 790 },
     });
     const next = (await res.json()).session.id;
 
-    expect(await actions(next)).toEqual(["createSession"]);
+    expect((await (await app.request("GET", `/api/teacher/sessions/${next}/admin-log`, as(admin))).json()).entries.map((e: { action: string }) => e.action)).toEqual(["createSession"]);
     expect(await actions()).toEqual(["setRules", "generateSlots", "generateSlots", "createSession"]);
   });
 });

@@ -24,13 +24,24 @@ const renamingGateway: RouterGateway = {
     }
     return check;
   },
+  // 班級 56 has a second 進行中 課堂 (791), so the teacher reads both 堂課.
+  async teacherClasses(userId) {
+    const answer = await fake.teacherClasses(userId);
+    if (!answer.ok) return answer;
+    return {
+      ...answer,
+      classes: answer.classes.map((c) =>
+        c.id === 56 ? { ...c, classSessions: [...c.classSessions, { id: 791, name: "第 6 堂" }] } : c,
+      ),
+    };
+  },
 };
 
 beforeEach(async () => {
   clock = new Date("2026-12-09T05:00:00.000Z");
   nameOfA = "07王小明";
   app = await setupTestApp({ gateway: renamingGateway, now: () => clock });
-  session = await createSession(app.db, { classId: 56, name: "12/09" });
+  session = await createSession(app.db, { classId: 56, classSessionId: 789, name: "12/09" });
   await addSlots(app.db, session.id, [
     { date: "2026-12-09", start: "13:00", end: "14:00", room: "A101" },
     { date: "2026-12-09", start: "13:00", end: "14:00", room: "A102" },
@@ -113,8 +124,8 @@ describe("API 呼叫紀錄", () => {
 
   it("keeps each 堂課's log separate", async () => {
     await app.request("GET", "/api/v1/slots", { key: FAKE_KEYS.studentA });
-    const next = await createSession(app.db, { classId: 56, name: "下週" });
-    await app.request("GET", "/api/v1/bookings", { key: FAKE_KEYS.studentA });
+    const next = await createSession(app.db, { classId: 56, classSessionId: 791, name: "下週" });
+    await app.request("GET", "/api/v1/bookings", { key: FAKE_KEYS.studentANextClassSession });
 
     expect((await apiCalls(session.id)).map((c) => c.action)).toEqual(["listSlots"]);
     expect((await apiCalls(next.id)).map((c) => c.action)).toEqual(["listMyBookings"]);
@@ -167,10 +178,10 @@ describe("名冊（堂課學生）", () => {
 
   it("keeps a separate 名冊 per 堂課", async () => {
     await app.request("GET", "/api/v1/slots", { key: FAKE_KEYS.studentA });
-    const next = await createSession(app.db, { classId: 56, name: "下週" });
+    const next = await createSession(app.db, { classId: 56, classSessionId: 791, name: "下週" });
 
     expect(await roster(next.id)).toEqual([]);
-    await app.request("GET", "/api/v1/slots", { key: FAKE_KEYS.studentB });
-    expect((await roster(next.id)).map((r) => r.student_id)).toEqual([1235]);
+    await app.request("GET", "/api/v1/slots", { key: FAKE_KEYS.studentANextClassSession });
+    expect((await roster(next.id)).map((r) => r.student_id)).toEqual([1234]);
   });
 });

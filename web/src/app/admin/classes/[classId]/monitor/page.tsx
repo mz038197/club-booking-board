@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getDeps } from "@/server/deps";
-import { managedClass } from "@/server/http/teacher-auth";
-import { currentSessionOf, sessionById } from "@/server/sessions";
+import { managedClass, managedClassSession } from "@/server/http/teacher-auth";
+import { sessionById, sessionsOfClassSessions } from "@/server/sessions";
 import { requireTeacherPage } from "@/server/teacher-page";
 import { isUuid } from "@/server/uuid";
 import { ui } from "@/app/ui";
@@ -13,7 +13,10 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = { title: "投影監看｜社團教室出借看板" };
 
-/** 投影監看頁 of a 班級: its 目前堂課, or `?session=<id>` for another 堂課 of the 班級. */
+/**
+ * 投影監看頁 of a 班級: `?session=<id>` for one 堂課 of a 進行中 課堂 of the 班級;
+ * without it, the 堂課 of the first 進行中 課堂 that has one.
+ */
 export default async function MonitorPage({
   params,
   searchParams,
@@ -29,13 +32,16 @@ export default async function MonitorPage({
 
   const deps = await getDeps();
   const wanted = (await searchParams).session;
-  const sessionId =
-    typeof wanted === "string" ? wanted : (await currentSessionOf(deps.db, cls.id))?.id ?? null;
+  let sessionId: string | null = typeof wanted === "string" ? wanted : null;
+  if (sessionId === null) {
+    const made = await sessionsOfClassSessions(deps.db, cls.classSessions.map((s) => s.id));
+    sessionId = cls.classSessions.map((cs) => made.find((s) => s.classSessionId === cs.id)).find(Boolean)?.id ?? null;
+  }
   if (!sessionId) {
-    return <Notice title={`${cls.name}還沒有堂課`} detail="先在教師後台建立堂課與可借清單。" classId={cls.id} />;
+    return <Notice title={`${cls.name}還沒有堂課`} detail="先在教師後台的進行中課堂建立堂課與可借清單。" classId={cls.id} />;
   }
   const session = isUuid(sessionId) ? await sessionById(deps.db, sessionId) : null;
-  if (!session || session.classId !== cls.id) notFound();
+  if (!session || session.classId !== cls.id || !managedClassSession(access, session)) notFound();
 
   return (
     <MonitorBoard

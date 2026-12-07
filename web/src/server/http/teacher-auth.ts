@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { Deps } from "../deps";
-import type { ClassRef, Teacher } from "../router-gateway";
+import type { ClassSessionRef, Teacher, TeacherClass } from "../router-gateway";
 import { ApiError } from "./errors";
 import { ROUTER_UNAVAILABLE_NOTICE } from "./student-auth";
 
@@ -15,7 +15,7 @@ export const NOT_YOUR_CLASS_NOTICE = "你沒有管理這個班級的權限";
 export type TeacherAccess = {
   teacher: Teacher;
   isAdmin: boolean;
-  classes: ClassRef[];
+  classes: TeacherClass[];
 };
 
 const MIN_SECRET_LENGTH = 32;
@@ -127,16 +127,40 @@ export function parseClassId(raw: string): number {
   return Number(raw);
 }
 
-/** The 班級 when this teacher may manage it (an admin may manage any); else `null`. */
-export function managedClass(access: TeacherAccess, classId: number): ClassRef | null {
-  const owned = access.classes.find((c) => c.id === classId);
-  if (owned) return owned;
-  return access.isAdmin ? { id: classId, name: `班級 ${classId}` } : null;
+/**
+ * The 班級 when it is in this teacher's 進行中 list; else `null`. The router already
+ * lists every 進行中 班級 for an admin, so an admin needs no exception here.
+ */
+export function managedClass(access: TeacherAccess, classId: number): TeacherClass | null {
+  return access.classes.find((c) => c.id === classId) ?? null;
 }
 
 /** Like `managedClass`, but throws 403 FORBIDDEN when the teacher may not manage it. */
-export function requireClassAccess(access: TeacherAccess, classId: number): ClassRef {
+export function requireClassAccess(access: TeacherAccess, classId: number): TeacherClass {
   const found = managedClass(access, classId);
+  if (!found) throw new ApiError(403, "FORBIDDEN", NOT_YOUR_CLASS_NOTICE);
+  return found;
+}
+
+/**
+ * The 班級 and 課堂 of a 堂課 when its 課堂 is in this teacher's 進行中 list
+ * (ADR 0007); else `null` (not their 班級, or the 課堂 is no longer 進行中).
+ */
+export function managedClassSession(
+  access: TeacherAccess,
+  session: { classId: number; classSessionId: number },
+): { cls: TeacherClass; classSession: ClassSessionRef } | null {
+  const cls = managedClass(access, session.classId);
+  const classSession = cls?.classSessions.find((s) => s.id === session.classSessionId);
+  return cls && classSession ? { cls, classSession } : null;
+}
+
+/** Like `managedClassSession`, but throws 403 FORBIDDEN. */
+export function requireSessionAccess(
+  access: TeacherAccess,
+  session: { classId: number; classSessionId: number },
+): { cls: TeacherClass; classSession: ClassSessionRef } {
+  const found = managedClassSession(access, session);
   if (!found) throw new ApiError(403, "FORBIDDEN", NOT_YOUR_CLASS_NOTICE);
   return found;
 }

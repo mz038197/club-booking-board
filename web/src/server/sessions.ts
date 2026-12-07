@@ -1,15 +1,17 @@
 import type { BoardSlot } from "@/board/types";
 import type { Db } from "./db";
-import { isoOf, type RowTime } from "./db/rows";
 import { DEFAULT_HOLD_NAME } from "./holds";
 import { ApiError } from "./http/errors";
 import { posterOf, type PosterCols } from "./poster";
 
-/** 堂課 / 目前堂課 / 可借格 data access. */
+/** 堂課 / 可借格 data access. A 堂課 belongs to one router 課堂 (ADR 0007). */
 
 export type Session = {
   id: string;
+  /** The 班級 of its 課堂 */
   classId: number;
+  /** Its 課堂 (router Class Session id = the Key Check's `class_session_id`); at most one 堂課 per 課堂 */
+  classSessionId: number;
   name: string;
   paused: boolean;
   /** 預約規則: 每人上限 (1–5) */
@@ -32,6 +34,7 @@ export function makeSlotId(slot: SlotInput): string {
 type SessionRow = {
   id: string;
   class_id: number;
+  class_session_id: number;
   name: string;
   paused: boolean;
   per_student_limit: number;
@@ -44,6 +47,7 @@ export const sessionCols = (alias = "") =>
   [
     "id",
     "class_id",
+    "class_session_id",
     "name",
     "paused",
     "per_student_limit",
@@ -56,6 +60,7 @@ export const sessionCols = (alias = "") =>
 export const toSession = (r: SessionRow): Session => ({
   id: r.id,
   classId: r.class_id,
+  classSessionId: r.class_session_id,
   name: r.name,
   paused: r.paused,
   perStudentLimit: r.per_student_limit,
@@ -65,60 +70,24 @@ export const toSession = (r: SessionRow): Session => ({
 
 export type { SessionRow };
 
-/**
- * 預約規則 columns a new 堂課 copies from the 堂課 it is based on (可借清單 is copied
- * separately; 預約 never; 暫停 never). Add new rule columns here.
- */
-export const COPIED_RULE_COLUMNS = ["per_student_limit"] as const;
+export const SESSION_EXISTS_NOTICE = "這個課堂已經有堂課";
 
 /**
- * Creates a 堂課; it becomes its class's 目前堂課. With `copyFrom` (a 堂課 of the
- * same 班級) it starts with that 堂課's 可借清單 and 預約規則, without its 預約.
- * Throws 400 INVALID_REQUEST when `copyFrom` is not a 堂課 of this 班級.
+ * Creates the 堂課 of a 課堂. The caller checks that the 課堂 is 進行中 and belongs to
+ * `classId`. Throws 409 CONFLICT when the 課堂 already has a 堂課.
  */
 export async function createSession(
   db: Db,
-  input: { classId: number; name: string; copyFrom?: string },
+  input: { classId: number; classSessionId: number; name: string },
 ): Promise<Session> {
-  return db.transaction(async (tx) => {
-    let row: SessionRow | undefined;
-    if (input.copyFrom) {
-      const cols = COPIED_RULE_COLUMNS.join(", ");
-      [row] = await tx.query<SessionRow>(
-        `INSERT INTO sessions (class_id, name, ${cols})
-         SELECT class_id, $2, ${cols} FROM sessions WHERE id = $3 AND class_id = $1
-         RETURNING ${sessionCols()}`,
-        [input.classId, input.name, input.copyFrom],
-      );
-      if (!row) throw new ApiError(400, "INVALID_REQUEST", "要複製的堂課不在這個班級");
-      await tx.query(
-        `INSERT INTO slots (session_id, slot_id, date, start_time, end_time, room)
-         SELECT $1, slot_id, date, start_time, end_time, room FROM slots WHERE session_id = $2`,
-        [row.id, input.copyFrom],
-      );
-    } else {
-      [row] = await tx.query<SessionRow>(
-        `INSERT INTO sessions (class_id, name) VALUES ($1, $2)
-         RETURNING ${sessionCols()}`,
-        [input.classId, input.name],
-      );
-    }
-    await setCurrent(tx, input.classId, row.id);
-    return toSession(row);
-  });
-}
-
-async function setCurrent(db: Db, classId: number, sessionId: string): Promise<void> {
-  await db.query(
-    `INSERT INTO class_current_sessions (class_id, session_id) VALUES ($1, $2)
-     ON CONFLICT (class_id) DO UPDATE SET session_id = EXCLUDED.session_id`,
-    [classId, sessionId],
+  const [row] = await db.query<SessionRow>(
+    `INSERT INTO sessions (class_id, class_session_id, name) VALUES ($1, $2, $3)
+     ON CONFLICT (class_session_id) DO NOTHING
+     RETURNING ${sessionCols()}`,
+    [input.classId, input.classSessionId, input.name],
   );
-}
-
-/** Makes a 堂課 its 班級's 目前堂課 (e.g. switching back to an older one). */
-export async function makeCurrentSession(db: Db, session: Session): Promise<void> {
-  await setCurrent(db, session.classId, session.id);
+  if (!row) throw new ApiError(409, "CONFLICT", SESSION_EXISTS_NOTICE);
+  return toSession(row);
 }
 
 /** 暫停／恢復 a 堂課's 預約 and 取消 (queries are unaffected). */
@@ -143,37 +112,36 @@ export async function sessionById(db: Db, id: string): Promise<Session | null> {
   return row ? toSession(row) : null;
 }
 
+/** The 堂課 of a 課堂, or `null` when the teacher has not made one yet. */
+export async function sessionOfClassSession(db: Db, classSessionId: number): Promise<Session | null> {
+  const [row] = await db.query<SessionRow>(
+    `SELECT ${sessionCols()} FROM sessions WHERE class_session_id = $1`,
+    [classSessionId],
+  );
+  return row ? toSession(row) : null;
+}
+
 export type SessionSummary = {
   id: string;
+  classSessionId: number;
   name: string;
-  /** ISO time */
-  createdAt: string;
-  isCurrent: boolean;
   slotCount: number;
 };
 
-/** A 班級's 堂課, newest first, with the 目前堂課 marked. */
-export async function sessionsOfClass(db: Db, classId: number): Promise<SessionSummary[]> {
-  const rows = await db.query<{
-    id: string;
-    name: string;
-    created_at: RowTime;
-    is_current: boolean;
-    slot_count: number | string;
-  }>(
-    `SELECT s.id, s.name, s.created_at, (c.session_id IS NOT NULL) AS is_current,
+/** The 堂課 of these 課堂 (those that have one), with their 可借格 count. */
+export async function sessionsOfClassSessions(db: Db, classSessionIds: number[]): Promise<SessionSummary[]> {
+  if (classSessionIds.length === 0) return [];
+  const rows = await db.query<{ id: string; class_session_id: number; name: string; slot_count: number | string }>(
+    `SELECT s.id, s.class_session_id, s.name,
             (SELECT count(*) FROM slots sl WHERE sl.session_id = s.id) AS slot_count
        FROM sessions s
-       LEFT JOIN class_current_sessions c ON c.session_id = s.id
-      WHERE s.class_id = $1
-      ORDER BY s.created_at DESC, s.id`,
-    [classId],
+      WHERE s.class_session_id = ANY($1::integer[])`,
+    [classSessionIds],
   );
   return rows.map((r) => ({
     id: r.id,
+    classSessionId: r.class_session_id,
     name: r.name,
-    createdAt: isoOf(r.created_at),
-    isCurrent: r.is_current,
     slotCount: Number(r.slot_count),
   }));
 }
@@ -190,16 +158,6 @@ export async function addSlots(db: Db, sessionId: string, slots: SlotInput[]): P
       );
     }
   });
-}
-
-export async function currentSessionOf(db: Db, classId: number): Promise<Session | null> {
-  const [row] = await db.query<SessionRow>(
-    `SELECT ${sessionCols("s")}
-       FROM class_current_sessions c JOIN sessions s ON s.id = c.session_id
-      WHERE c.class_id = $1`,
-    [classId],
-  );
-  return row ? toSession(row) : null;
 }
 
 /**

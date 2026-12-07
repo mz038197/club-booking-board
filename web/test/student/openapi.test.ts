@@ -122,7 +122,7 @@ describe("GET /api/v1/openapi.json — 學生專用 OpenAPI", () => {
 
   it("names each operation the way the API 呼叫紀錄 does (operationId = 動作), using its own examples", async () => {
     const doc = await fetchDoc();
-    const session = await createSession(app.db, { classId: 56, name: "12/09" });
+    const session = await createSession(app.db, { classId: 56, classSessionId: 789, name: "12/09" });
     // studentA books twice (setup + bookSlot's example), so allow 2 per student.
     await setBookingRules(app.db, session.id, { perStudentLimit: 2 });
     await addSlots(app.db, session.id, [

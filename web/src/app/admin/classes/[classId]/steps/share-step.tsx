@@ -10,17 +10,15 @@ import { teacherApi } from "../../../teacher-api";
 type Created = { token: string; url: string; created_at: string; expires_at: string };
 
 /**
- * 課前準備・學生分享連結 (ADR 0005): 產生 / 重新產生 / 關閉 the 目前堂課's read-only
+ * 課前準備・學生分享連結 (ADR 0005): 產生 / 重新產生 / 關閉 the 堂課's read-only
  * link, with its remaining time. Only a hash is stored, so the URL is shown only
  * right after it is made; to share it again later, 重新產生.
  */
 export function ShareStep({
   sessionId,
-  isCurrent,
   expiresAt: initialExpiresAt,
 }: {
   sessionId: string;
-  isCurrent: boolean;
   /** The live link's expiry (ISO), or null when there is none. */
   expiresAt: string | null;
 }) {
@@ -80,14 +78,6 @@ export function ShareStep({
       {error}
     </p>
   ) : null;
-
-  if (!isCurrent) {
-    return (
-      <p style={{ ...ui.muted, margin: 0 }}>
-        分享連結只能為目前堂課產生。{live ? `這個堂課的舊連結仍有效（${remainingText(expiresAt!, now)}）。` : ""}
-      </p>
-    );
-  }
 
   if (!live) {
     return (

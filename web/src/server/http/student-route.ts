@@ -4,7 +4,7 @@ import type { Student } from "../router-gateway";
 import type { Session } from "../sessions";
 import { recordFirstCall, upsertStudent } from "../students";
 import { ApiError, handle } from "./errors";
-import { requireCurrentSession, requireStudent } from "./student-auth";
+import { requireSessionOfStudent, requireStudent } from "./student-auth";
 
 export type StudentCall = {
   req: Request;
@@ -17,9 +17,9 @@ export type StudentCall = {
 
 /**
  * Every student endpoint goes through this:
- * Key Check → upsert 學生 (顯示名稱) → 目前堂課 → first call on the 名冊 → `fn`,
+ * Key Check → upsert 學生 (顯示名稱) → the 堂課 of the key's 課堂 → first call on the 名冊 → `fn`,
  * then one API 呼叫紀錄 row with the outcome (failures too). Calls refused
- * before the 目前堂課 is known (bad key, no 堂課) are not logged.
+ * before the 堂課 is known (bad key, no 堂課) are not logged.
  */
 export function studentRoute<P = Record<string, string>>(
   action: StudentAction,
@@ -30,7 +30,7 @@ export function studentRoute<P = Record<string, string>>(
     const student = await requireStudent(req, deps);
     const at = deps.now();
     await upsertStudent(deps.db, student, at);
-    const session = await requireCurrentSession(student, deps);
+    const session = await requireSessionOfStudent(student, deps);
     await recordFirstCall(deps.db, session.id, student.studentId, at);
 
     const call: StudentCall = { req, deps, student, session, log: { slotId: null } };

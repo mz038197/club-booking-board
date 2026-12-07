@@ -14,9 +14,9 @@ afterEach(async () => {
 
 const slot = (date: string, start: string, end: string, room: string) => ({ date, start, end, room });
 
-describe("GET /api/v1/slots — 列出目前堂課的可借格", () => {
-  it("gives a student the 可借格 of their class's 目前堂課, with the 顯示名稱 of whoever booked", async () => {
-    const session = await createSession(app.db, { classId: 56, name: "12/09 社團教室" });
+describe("GET /api/v1/slots — 列出堂課的可借格", () => {
+  it("gives a student the 可借格 of their 課堂's 堂課, with the 顯示名稱 of whoever booked", async () => {
+    const session = await createSession(app.db, { classId: 56, classSessionId: 789, name: "12/09 社團教室" });
     await addSlots(app.db, session.id, [
       slot("2026-12-09", "13:00", "14:00", "A101"),
       slot("2026-12-09", "13:00", "14:00", "A102"),
@@ -63,25 +63,25 @@ describe("GET /api/v1/slots — 列出目前堂課的可借格", () => {
     });
   });
 
-  it("enters the newest 堂課 of the class, which becomes the 目前堂課", async () => {
-    const older = await createSession(app.db, { classId: 56, name: "上週" });
-    await addSlots(app.db, older.id, [slot("2026-12-02", "13:00", "14:00", "A101")]);
-    const newer = await createSession(app.db, { classId: 56, name: "本週" });
-    await addSlots(app.db, newer.id, [slot("2026-12-09", "13:00", "14:00", "A101")]);
+  it("enters the 堂課 of the key's 課堂, not another 課堂's 堂課 of the same 班級", async () => {
+    const thisWeek = await createSession(app.db, { classId: 56, classSessionId: 789, name: "本週" });
+    await addSlots(app.db, thisWeek.id, [slot("2026-12-09", "13:00", "14:00", "A101")]);
+    const nextWeek = await createSession(app.db, { classId: 56, classSessionId: 791, name: "下週" });
+    await addSlots(app.db, nextWeek.id, [slot("2026-12-16", "13:00", "14:00", "A101")]);
 
     const res = await app.request("GET", "/api/v1/slots", { key: FAKE_KEYS.studentA });
 
     const body = await res.json();
-    expect(body.session).toEqual({ id: newer.id, name: "本週" });
+    expect(body.session).toEqual({ id: thisWeek.id, name: "本週" });
     expect(body.slots.map((s: { slot_id: string }) => s.slot_id)).toEqual([
       "2026-12-09_13:00-14:00_A101",
     ]);
   });
 
   it("does not show another class's 堂課 to a student of a different class", async () => {
-    const session = await createSession(app.db, { classId: 56, name: "56 班" });
+    const session = await createSession(app.db, { classId: 56, classSessionId: 789, name: "56 班" });
     await addSlots(app.db, session.id, [slot("2026-12-09", "13:00", "14:00", "A101")]);
-    const other = await createSession(app.db, { classId: 57, name: "57 班" });
+    const other = await createSession(app.db, { classId: 57, classSessionId: 790, name: "57 班" });
     await addSlots(app.db, other.id, [slot("2026-12-10", "09:00", "10:00", "C301")]);
 
     const res = await app.request("GET", "/api/v1/slots", { key: FAKE_KEYS.otherClass });
@@ -93,8 +93,8 @@ describe("GET /api/v1/slots — 列出目前堂課的可借格", () => {
     ]);
   });
 
-  it("refuses with 403 BOOKING_CLOSED when the class has no 堂課", async () => {
-    const session = await createSession(app.db, { classId: 56, name: "56 班" });
+  it("refuses with 403 BOOKING_CLOSED 「老師還沒開放預約」 when the 課堂 has no 堂課", async () => {
+    const session = await createSession(app.db, { classId: 56, classSessionId: 789, name: "56 班" });
     await addSlots(app.db, session.id, [slot("2026-12-09", "13:00", "14:00", "A101")]);
 
     const res = await app.request("GET", "/api/v1/slots", { key: FAKE_KEYS.otherClass });
@@ -102,7 +102,7 @@ describe("GET /api/v1/slots — 列出目前堂課的可借格", () => {
     expect(res.status).toBe(403);
     const body = await res.json();
     expect(body.code).toBe("BOOKING_CLOSED");
-    expect(body.message).toContain("尚無堂課");
+    expect(body.message).toBe("老師還沒開放預約");
   });
 
   it("refuses with 401 UNAUTHORIZED when no key is sent", async () => {
@@ -126,7 +126,7 @@ describe("GET /api/v1/slots — 列出目前堂課的可借格", () => {
     ["not started", FAKE_KEYS.notStarted, FAKE_NOTICES.notStarted],
     ["expired", FAKE_KEYS.expired, FAKE_NOTICES.expired],
   ])("refuses a %s key with 401 UNAUTHORIZED carrying the router's message", async (_, key, message) => {
-    await createSession(app.db, { classId: 56, name: "56 班" });
+    await createSession(app.db, { classId: 56, classSessionId: 789, name: "56 班" });
 
     const res = await app.request("GET", "/api/v1/slots", { key });
 
@@ -135,7 +135,7 @@ describe("GET /api/v1/slots — 列出目前堂課的可借格", () => {
   });
 
   it("refuses a Personal API Key with 403 NOT_A_STUDENT", async () => {
-    await createSession(app.db, { classId: 56, name: "56 班" });
+    await createSession(app.db, { classId: 56, classSessionId: 789, name: "56 班" });
 
     const res = await app.request("GET", "/api/v1/slots", { key: FAKE_KEYS.personal });
 
@@ -144,7 +144,7 @@ describe("GET /api/v1/slots — 列出目前堂課的可借格", () => {
   });
 
   it("answers 503 ROUTER_UNAVAILABLE when the router cannot answer", async () => {
-    await createSession(app.db, { classId: 56, name: "56 班" });
+    await createSession(app.db, { classId: 56, classSessionId: 789, name: "56 班" });
 
     const res = await app.request("GET", "/api/v1/slots", { key: FAKE_KEYS.unavailable });
 

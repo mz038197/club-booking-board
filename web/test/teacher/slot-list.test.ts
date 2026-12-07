@@ -13,7 +13,7 @@ beforeEach(async () => {
   app = await setupTestApp();
   const res = await app.request("POST", "/api/teacher/classes/56/sessions", {
     ...asTeacher(),
-    body: { name: "12/09 社團教室" },
+    body: { class_session_id: 789, name: "12/09 社團教室" },
   });
   sessionId = (await res.json()).session.id;
 });

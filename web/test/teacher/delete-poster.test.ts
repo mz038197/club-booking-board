@@ -8,14 +8,14 @@ import { teacherCookie } from "../helpers/teacher";
 let app: TestApp;
 let session: Session;
 
-const { teacher, otherTeacher } = FAKE_TEACHERS;
+const { teacher, otherTeacher, admin } = FAKE_TEACHERS;
 
 const A101 = "2026-12-16_12:10-13:00_A101";
 const POSTER = { title: "吉他社迎新", body: "歡迎大家來吉他社玩，自備撥片，現場有老師帶大家彈第一首歌！" };
 
 beforeEach(async () => {
   app = await setupTestApp();
-  session = await createSession(app.db, { classId: 56, name: "12/16 第一堂" });
+  session = await createSession(app.db, { classId: 56, classSessionId: 789, name: "12/16 第一堂" });
   await addSlots(app.db, session.id, [{ date: "2026-12-16", start: "12:10", end: "13:00", room: "A101" }]);
 });
 afterEach(async () => {
@@ -108,9 +108,9 @@ describe("DELETE /api/teacher/sessions/:id/slots/:slotId/poster — 教師刪除
 
   it("only reaches 海報 in the 堂課 named in the path", async () => {
     await bookWithPoster();
-    const other = await createSession(app.db, { classId: 56, name: "12/16 第二堂" });
+    const other = await createSession(app.db, { classId: 57, classSessionId: 790, name: "週三" });
 
-    const res = await deletePoster(A101, teacher, other.id);
+    const res = await deletePoster(A101, admin, other.id);
 
     expect(res.status).toBe(404);
     expect(await monitorSlot(A101)).toMatchObject({ poster: POSTER });

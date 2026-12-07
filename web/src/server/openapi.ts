@@ -54,7 +54,7 @@ export function studentOpenApi(apiBaseUrl: string) {
       description:
         "讓學生的 Agent 查看社團教室的可借格、預約、取消自己的預約，並把活動海報貼到自己的預約上。" +
         "身分由課堂金鑰決定（Agent Builder 以 OAuth 2.0 使用者授權取得），不需要也不接受學號或堂課代號；" +
-        "所有操作都作用在學生所屬班級的「目前堂課」。錯誤一律回傳 { code, message }，message 可直接轉述給學生。",
+        "所有操作都作用在課堂金鑰所屬課堂的堂課。錯誤一律回傳 { code, message }，message 可直接轉述給學生。",
     },
     servers: [{ url: apiBaseUrl, description: "正式環境" }],
     security: [{ classroomKey: [] }],
@@ -62,11 +62,11 @@ export function studentOpenApi(apiBaseUrl: string) {
       "/slots": {
         get: {
           operationId: "listSlots",
-          summary: "列出目前堂課的所有可借格",
+          summary: "列出這個課堂的堂課的所有可借格",
           description:
-            "回傳目前堂課的所有可借格（日期、時段、教室）與它是可借還是已借；已借的可借格附上預約者的顯示名稱。預約前先呼叫這個找出可借的 slot_id。",
+            "回傳這個課堂的堂課的所有可借格（日期、時段、教室）與它是可借還是已借；已借的可借格附上預約者的顯示名稱。預約前先呼叫這個找出可借的 slot_id。",
           responses: {
-            "200": { description: "目前堂課與它的可借格", content: json("SlotList") },
+            "200": { description: "這個課堂的堂課與它的可借格", content: json("SlotList") },
             ...commonErrors,
           },
         },
@@ -74,11 +74,11 @@ export function studentOpenApi(apiBaseUrl: string) {
       "/bookings": {
         get: {
           operationId: "listMyBookings",
-          summary: "列出我在目前堂課的預約",
+          summary: "列出我在這個課堂的堂課的預約",
           description:
             "只回傳呼叫者自己的預約，每筆附上已貼的海報（沒貼時 poster 為 null）。要取消預約或貼海報時，從這裡取得 booking_id。",
           responses: {
-            "200": { description: "目前堂課與我的預約", content: json("MyBookings") },
+            "200": { description: "這個課堂的堂課與我的預約", content: json("MyBookings") },
             ...commonErrors,
           },
         },
@@ -86,7 +86,7 @@ export function studentOpenApi(apiBaseUrl: string) {
           operationId: "bookSlot",
           summary: "預約一個可借格",
           description:
-            "以 slot_id 預約目前堂課的一個可借格。一個可借格只能被一人預約；每人可預約的格數有上限。" +
+            "以 slot_id 預約這個課堂的堂課的一個可借格。一個可借格只能被一人預約；每人可預約的格數有上限。" +
             "堂課暫停時無法預約（403 BOOKING_CLOSED）。",
           requestBody: {
             required: true,
@@ -100,7 +100,7 @@ export function studentOpenApi(apiBaseUrl: string) {
           },
           responses: {
             "201": { description: "預約成功，回傳這筆預約", content: json("Booking") },
-            "400": errorResponse("INVALID_REQUEST：請求內容不是 JSON 或缺少 slot_id；INVALID_SLOT：目前堂課沒有這個可借格"),
+            "400": errorResponse("INVALID_REQUEST：請求內容不是 JSON 或缺少 slot_id；INVALID_SLOT：這個課堂的堂課沒有這個可借格"),
             "401": errorRef("Unauthorized"),
             "403": errorRef("Forbidden"),
             "409": errorResponse("SLOT_TAKEN：這個可借格已被別人預約；LIMIT_REACHED：已達每人可預約的上限"),
@@ -114,7 +114,7 @@ export function studentOpenApi(apiBaseUrl: string) {
           operationId: "cancelBooking",
           summary: "取消我的一筆預約",
           description:
-            "以 booking_id 取消自己在目前堂課的預約，只能取消自己的。堂課暫停時無法取消（403 BOOKING_CLOSED）。",
+            "以 booking_id 取消自己在這個課堂的堂課的預約，只能取消自己的。堂課暫停時無法取消（403 BOOKING_CLOSED）。",
           parameters: [
             {
               name: "id",
@@ -130,7 +130,7 @@ export function studentOpenApi(apiBaseUrl: string) {
             "403": errorResponse(
               "NOT_OWNER：這筆預約不是你的；NOT_A_STUDENT：不是課堂金鑰；BOOKING_CLOSED：沒有堂課或已暫停",
             ),
-            "404": errorResponse("NOT_FOUND：目前堂課沒有這筆預約"),
+            "404": errorResponse("NOT_FOUND：這個課堂的堂課沒有這筆預約"),
             "500": errorRef("InternalError"),
             "503": errorRef("RouterUnavailable"),
           },
@@ -141,7 +141,7 @@ export function studentOpenApi(apiBaseUrl: string) {
           operationId: "writePoster",
           summary: "把海報貼到我的一筆預約上",
           description:
-            "你先寫好海報的活動名稱（title）與內文（body），再以 booking_id 貼到自己在目前堂課的一筆預約上，看板會顯示這張海報。" +
+            "你先寫好海報的活動名稱（title）與內文（body），再以 booking_id 貼到自己在這個課堂的堂課的一筆預約上，看板會顯示這張海報。" +
             "海報的日期、時段、教室由後端從這筆預約帶入，不必也不能自己填。一筆預約只有一張海報，再貼一次會取代舊的；" +
             "取消預約時海報一起消失。只能貼到自己的預約。堂課暫停時無法貼海報（403 BOOKING_CLOSED）。成功時回傳看板實際存下的海報。" +
             `海報合格規則：活動名稱與內文去除前後空白後都不能是空的；內文 ${POSTER_BODY_MIN}–${POSTER_BODY_MAX} 字` +
@@ -181,7 +181,7 @@ export function studentOpenApi(apiBaseUrl: string) {
             "403": errorResponse(
               "NOT_OWNER：這筆預約不是你的；NOT_A_STUDENT：不是課堂金鑰；BOOKING_CLOSED：沒有堂課或已暫停",
             ),
-            "404": errorResponse("NOT_FOUND：目前堂課沒有這筆預約"),
+            "404": errorResponse("NOT_FOUND：這個課堂的堂課沒有這筆預約"),
             "500": errorRef("InternalError"),
             "503": errorRef("RouterUnavailable"),
           },
@@ -199,7 +199,7 @@ export function studentOpenApi(apiBaseUrl: string) {
       responses: {
         Unauthorized: errorResponse("UNAUTHORIZED：沒有金鑰，或金鑰無效、已停用、課堂尚未開始、已過期"),
         Forbidden: errorResponse(
-          "NOT_A_STUDENT：這把金鑰不是學生的課堂金鑰；BOOKING_CLOSED：班級還沒有堂課（預約、取消與貼海報另有：堂課已暫停）",
+          "NOT_A_STUDENT：這把金鑰不是學生的課堂金鑰；BOOKING_CLOSED：課堂還沒有堂課，老師還沒開放預約（預約、取消與貼海報另有：堂課已暫停）",
         ),
         InternalError: errorResponse("INTERNAL_ERROR：伺服器發生錯誤，請稍後再試"),
         RouterUnavailable: errorResponse("ROUTER_UNAVAILABLE：暫時無法確認身分，請稍後再試"),
@@ -207,7 +207,7 @@ export function studentOpenApi(apiBaseUrl: string) {
       schemas: {
         Session: {
           type: "object",
-          description: "目前堂課",
+          description: "這個課堂的堂課",
           required: ["id", "name"],
           properties: {
             id: { type: "string", format: "uuid", description: "堂課編號" },
@@ -234,10 +234,10 @@ export function studentOpenApi(apiBaseUrl: string) {
         },
         SlotList: {
           type: "object",
-          description: "目前堂課與它的所有可借格",
+          description: "這個課堂的堂課與它的所有可借格",
           required: ["session", "slots"],
           properties: {
-            session: { description: "目前堂課", allOf: [{ $ref: "#/components/schemas/Session" }] },
+            session: { description: "這個課堂的堂課", allOf: [{ $ref: "#/components/schemas/Session" }] },
             slots: { type: "array", description: "可借格，依日期、時間、教室排序", items: { $ref: "#/components/schemas/Slot" } },
           },
         },
@@ -257,11 +257,11 @@ export function studentOpenApi(apiBaseUrl: string) {
         },
         MyBookings: {
           type: "object",
-          description: "目前堂課與我的預約",
+          description: "這個課堂的堂課與我的預約",
           required: ["session", "bookings"],
           properties: {
-            session: { description: "目前堂課", allOf: [{ $ref: "#/components/schemas/Session" }] },
-            bookings: { type: "array", description: "我在目前堂課的預約", items: { $ref: "#/components/schemas/MyBooking" } },
+            session: { description: "這個課堂的堂課", allOf: [{ $ref: "#/components/schemas/Session" }] },
+            bookings: { type: "array", description: "我在這個課堂的堂課的預約", items: { $ref: "#/components/schemas/MyBooking" } },
           },
         },
         MyBooking: {

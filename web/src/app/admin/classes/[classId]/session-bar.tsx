@@ -3,18 +3,30 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ui } from "@/app/ui";
+import type { ClassSessionState } from "@/server/router-gateway/types";
 import { teacherApi } from "../../teacher-api";
 
-/** A 進行中 課堂 of the 班級 and its 堂課 (null until the teacher makes one). */
+/** The state tag of a 課堂 (ADR 0008). */
+export const CLASS_SESSION_STATE_LABELS: Record<ClassSessionState, string> = {
+  upcoming: "未開始",
+  in_progress: "進行中",
+  ended: "已結束",
+};
+
+/** A 課堂 of the 班級 with its state and its 堂課 (null until the teacher makes one). */
 export type ClassSessionOption = {
   id: number;
   name: string;
+  status: ClassSessionState;
   session: { id: string; name: string; slotCount: number } | null;
   /** The 堂課 that 複製堂課 would copy (null when there is none). */
   copySource: { id: string; name: string } | null;
 };
 
-/** 課堂選單 (進行中 課堂 only, ADR 0007) + 建立堂課 or 複製堂課 on a 課堂 that has none. */
+/**
+ * 課堂選單 (every 課堂 by start time, each with its state tag, ADR 0008) + 建立堂課 or
+ * 複製堂課 on a 未開始 or 進行中 課堂 that has none.
+ */
 export function SessionBar({
   classId,
   classSessions,
@@ -31,7 +43,7 @@ export function SessionBar({
     return (
       <section style={{ ...ui.card, padding: 16 }}>
         <p style={{ ...ui.muted, margin: 0 }}>
-          這個班級現在沒有進行中的課堂。請在 router 開始一個課堂，再重新整理這一頁。
+          這個班級還沒有課堂。請在 router 建立一個課堂，再重新整理這一頁。
         </p>
       </section>
     );
@@ -48,18 +60,21 @@ export function SessionBar({
         >
           {classSessions.map((s) => (
             <option key={s.id} value={s.id}>
-              {s.name}
-              {s.session ? "" : "（還沒有堂課）"}
+              {s.name}（{CLASS_SESSION_STATE_LABELS[s.status]}）
+              {s.session || s.status === "ended" ? "" : "（還沒有堂課）"}
             </option>
           ))}
         </select>
+        <span style={ui.badge} data-testid="class-session-state">
+          {CLASS_SESSION_STATE_LABELS[selected.status]}
+        </span>
         {selected.session ? (
           <span style={ui.badge} data-testid="session-name">
             堂課：{selected.session.name}
           </span>
         ) : null}
       </div>
-      {selected.session ? null : (
+      {selected.session || selected.status === "ended" ? null : (
         <NewSessionForm key={selected.id} classId={classId} classSession={selected} />
       )}
     </section>
@@ -97,6 +112,11 @@ function NewSessionForm({ classId, classSession }: { classId: number; classSessi
       <p style={{ ...ui.muted, margin: 0 }}>
         這個課堂還沒有堂課，學生的 Agent 會收到「老師還沒開放預約」。建立堂課後，用這個課堂金鑰的學生就進到這個堂課。
       </p>
+      {classSession.status === "upcoming" ? (
+        <p style={{ ...ui.muted, margin: 0 }}>
+          這個課堂還沒開始。你現在可以準備堂課；學生要等課堂開始才能預約，分享連結也要等課堂開始才能打開。
+        </p>
+      ) : null}
       <label style={{ display: "grid", gap: 4 }}>
         <span style={ui.label}>堂課名稱</span>
         <input

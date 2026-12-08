@@ -8,6 +8,7 @@ import {
   TEACHER_OAUTH_CLIENT_ID,
   TEACHER_OAUTH_SCOPE,
   UNAVAILABLE_NOTICE,
+  isClassSessionState,
   keyPrefix,
   type ClassSessionRef,
   type ClassSessionStatus,
@@ -285,7 +286,7 @@ function readClasses(text: string): TeacherClasses | null {
     if (!ref || !Array.isArray(sessions)) return null;
     const classSessions: ClassSessionRef[] = [];
     for (const s of sessions as unknown[]) {
-      const session = readRef(s);
+      const session = readClassSession(s);
       if (!session) return null;
       classSessions.push(session);
     }
@@ -294,11 +295,32 @@ function readClasses(text: string): TeacherClasses | null {
   return { ok: true, isAdmin: b.is_admin, classes };
 }
 
-/** Parses a Class Session Status 200 body; `null` when it does not match the contract. */
+/**
+ * Parses a Class Session Status 200 body (`in_progress` and `status`, router ADR 0104);
+ * `null` when it does not match the contract. A router before ADR 0104 sends no `status`:
+ * then `in_progress` alone decides (`true` is 進行中, `false` is 已結束), so this app may
+ * deploy first. A `status` that is unknown or disagrees with `in_progress` is `null`.
+ */
 function readStatus(text: string): ClassSessionStatus | null {
   const b = parseObject(text);
   if (!b || typeof b.in_progress !== "boolean") return null;
-  return { ok: true, inProgress: b.in_progress };
+  if (b.status === undefined) return { ok: true, status: b.in_progress ? "in_progress" : "ended" };
+  if (!isClassSessionState(b.status)) return null;
+  if (b.in_progress !== (b.status === "in_progress")) return null;
+  return { ok: true, status: b.status };
+}
+
+/**
+ * `{ id, name, session_at, status }` (router ADR 0104), or `null`. `session_at` must be a
+ * time; `status` must be one of the three states.
+ */
+function readClassSession(value: unknown): ClassSessionRef | null {
+  const ref = readRef(value);
+  if (!ref) return null;
+  const { session_at: sessionAt, status } = value as Record<string, unknown>;
+  if (typeof sessionAt !== "string" || Number.isNaN(Date.parse(sessionAt))) return null;
+  if (!isClassSessionState(status)) return null;
+  return { ...ref, sessionAt, status };
 }
 
 /** `{ id: integer, name: string }`, or `null`. */

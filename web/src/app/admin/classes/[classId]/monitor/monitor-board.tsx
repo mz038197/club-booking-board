@@ -9,23 +9,27 @@ import { LOGIN_REQUIRED_PATH } from "@/auth/login-paths";
 import type { BoardSlot } from "@/board/types";
 import { cellDialogFor, type CellAction, type CellDialogContent } from "@/board/cell-dialog";
 import { CellDialog } from "@/components/board/CellDialog";
+import { CLASS_SESSION_READ_ONLY_NOTICE } from "@/client/api-answer";
 
 /**
  * The 投影監看頁: the live board on the monitor endpoint, plus the teacher-only
  * 投影顯示設定, 教師保留 (設保留／解除保留 under each 日展開 cell) and 刪除海報
  * (under a 預約's 海報). When the 課堂 ends (403), the board stops and the page re-renders
- * to show 「課堂已結束」.
+ * to show 「課堂已結束」. `readOnly` (an 已結束 課堂, ADR 0008) shows only the board: no
+ * setting is saved and no cell action is offered.
  */
 export function MonitorBoard({
   classId,
   sessionId,
   initialMask,
   initialFollow,
+  readOnly = false,
 }: {
   classId: number;
   sessionId: string;
   initialMask: boolean;
   initialFollow: boolean;
+  readOnly?: boolean;
 }) {
   const router = useRouter();
   const toLogin = () => router.push(LOGIN_REQUIRED_PATH);
@@ -108,10 +112,10 @@ export function MonitorBoard({
       <LiveBoard
         source={`/api/teacher/sessions/${sessionId}/monitor`}
         initialFollow={initialFollow}
-        onFollowChange={(follow) => void save({ auto_follow: follow })}
+        onFollowChange={readOnly ? undefined : (follow) => void save({ auto_follow: follow })}
         onUnauthorized={toLogin}
         onForbidden={() => router.refresh()}
-        cellAction={(slot, refresh) => {
+        cellAction={readOnly ? undefined : (slot, refresh) => {
           const dialog = cellDialogFor(slot);
           return dialog ? (
             <button
@@ -131,18 +135,22 @@ export function MonitorBoard({
                 {cellError}
               </p>
             ) : null}
-            <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 12, color: "var(--muted-fg)", cursor: "pointer" }}>
-              <input
-                type="checkbox"
-                checked={mask}
-                onChange={async (e) => {
-                  const next = e.target.checked;
-                  setMask(next);
-                  if (!(await save({ mask_names: next }))) setMask(!next);
-                }}
-              />
-              遮蔽顯示名稱（王小明 → 王○明）
-            </label>
+            {readOnly ? (
+              <p style={{ margin: 0, fontSize: 12, color: "var(--muted-fg)" }}>{CLASS_SESSION_READ_ONLY_NOTICE}</p>
+            ) : (
+              <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 12, color: "var(--muted-fg)", cursor: "pointer" }}>
+                <input
+                  type="checkbox"
+                  checked={mask}
+                  onChange={async (e) => {
+                    const next = e.target.checked;
+                    setMask(next);
+                    if (!(await save({ mask_names: next }))) setMask(!next);
+                  }}
+                />
+                遮蔽顯示名稱（王小明 → 王○明）
+              </label>
+            )}
             {saveError ? (
               <p role="alert" style={{ margin: 0, fontSize: 12, color: "var(--danger)" }}>
                 設定沒有儲存，請再試一次

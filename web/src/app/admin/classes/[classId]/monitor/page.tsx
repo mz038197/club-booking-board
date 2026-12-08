@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getDeps } from "@/server/deps";
+import { getDeps, type Deps } from "@/server/deps";
 import { CLASS_SESSION_ENDED_NOTICE, managedClass, managedClassSession } from "@/server/http/teacher-auth";
 import { classSessionChoices, sessionById } from "@/server/sessions";
-import { requireTeacherPage } from "@/server/teacher-page";
+import { outsideClassPageTitle, requireTeacherPage } from "@/server/teacher-page";
 import { isUuid } from "@/server/uuid";
 import { ui } from "@/app/ui";
 import { MonitorBoard } from "./monitor-board";
@@ -14,9 +14,10 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "投影監看｜社團教室出借看板" };
 
 /**
- * 投影監看頁 of a 班級: `?session=<id>` for one 堂課 of a 進行中 課堂 of the 班級;
- * without it, the 堂課 of the first 進行中 課堂 that has one. A 堂課 whose 課堂 is no
- * longer 進行中 shows 「課堂已結束」 (ADR 0007).
+ * 投影監看頁 of a 班級: `?session=<id>` for one 堂課 of a 課堂 of the 班級; without it, the
+ * 堂課 of the first 未開始 or 進行中 課堂 (by start time) that has one. The 堂課 of an 已結束
+ * 課堂 shows read-only (no 顯示設定, 保留 or 刪除海報); one whose 課堂 is no longer listed
+ * shows 「課堂已結束」 (ADR 0007, 0008).
  */
 export default async function MonitorPage({
   params,
@@ -29,22 +30,23 @@ export default async function MonitorPage({
   const raw = (await params).classId;
   if (!/^\d{1,9}$/.test(raw)) notFound();
   const cls = managedClass(access, Number(raw));
-  if (!cls) return <Notice title="你沒有管理這個班級的權限" />;
-
   const deps = await getDeps();
   const wanted = (await searchParams).session;
+  if (!cls) return outsideClassNotice(deps, Number(raw), typeof wanted === "string" ? wanted : null);
+
   let sessionId: string | null = typeof wanted === "string" ? wanted : null;
   if (sessionId === null) {
     const choices = await classSessionChoices(deps.db, cls);
-    sessionId = choices.find((c) => c.session)?.session?.id ?? null;
+    sessionId = choices.find((c) => c.session && c.status !== "ended")?.session?.id ?? null;
   }
   if (!sessionId) {
-    return <Notice title={`${cls.name}還沒有堂課`} detail="先在教師後台的進行中課堂建立堂課與可借清單。" classId={cls.id} />;
+    return <Notice title={`${cls.name}還沒有堂課`} detail="先在教師後台的未開始或進行中課堂建立堂課與可借清單。" classId={cls.id} />;
   }
   const session = isUuid(sessionId) ? await sessionById(deps.db, sessionId) : null;
   if (!session || session.classId !== cls.id) notFound();
-  if (!managedClassSession(access, session)) {
-    return <Notice title={CLASS_SESSION_ENDED_NOTICE} detail="這個堂課的課堂已經不是進行中，投影監看頁停止更新。" classId={cls.id} />;
+  const managed = managedClassSession(access, session);
+  if (!managed) {
+    return <EndedNotice classId={cls.id} />;
   }
 
   return (
@@ -53,8 +55,24 @@ export default async function MonitorPage({
       sessionId={session.id}
       initialMask={session.maskNames}
       initialFollow={session.autoFollow}
+      readOnly={managed.readOnly}
     />
   );
+}
+
+/**
+ * The notice for a 班級 not in the teacher's list. When the page shows one of its 堂課 and the
+ * router says that 課堂 is not 進行中, the whole 班級 ended: 「課堂已結束」, not 「沒有權限」 (ADR 0008).
+ */
+async function outsideClassNotice(deps: Deps, classId: number, sessionId: string | null) {
+  const session = sessionId && isUuid(sessionId) ? await sessionById(deps.db, sessionId) : null;
+  const title = await outsideClassPageTitle(deps.gateway, session?.classId === classId ? session.classSessionId : null);
+  return title === CLASS_SESSION_ENDED_NOTICE ? <EndedNotice /> : <Notice title={title} />;
+}
+
+/** 「課堂已結束」: the 堂課's 課堂 is no longer listed, so the board stops. */
+function EndedNotice({ classId }: { classId?: number }) {
+  return <Notice title={CLASS_SESSION_ENDED_NOTICE} detail="這個堂課的課堂已經結束，投影監看頁停止更新。" classId={classId} />;
 }
 
 function Notice({ title, detail, classId }: { title: string; detail?: string; classId?: number }) {

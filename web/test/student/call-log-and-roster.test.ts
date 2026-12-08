@@ -24,17 +24,6 @@ const renamingGateway: RouterGateway = {
     }
     return check;
   },
-  // 班級 56 has a second 進行中 課堂 (791), so the teacher reads both 堂課.
-  async teacherClasses(userId) {
-    const answer = await fake.teacherClasses(userId);
-    if (!answer.ok) return answer;
-    return {
-      ...answer,
-      classes: answer.classes.map((c) =>
-        c.id === 56 ? { ...c, classSessions: [...c.classSessions, { id: 791, name: "第 6 堂" }] } : c,
-      ),
-    };
-  },
 };
 
 beforeEach(async () => {

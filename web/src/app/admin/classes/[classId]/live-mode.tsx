@@ -35,17 +35,22 @@ const clock = (iso: string) =>
  *
  * Slots filled by page.tsx: `pauseSwitch` (#19 暫停 switch), `monitorLink` (#21 投影監看頁),
  * `shareLink` (#22 學生分享連結 card).
+ *
+ * `readOnly` (an 已結束 課堂, ADR 0008): no 重置堂課 and no 強制取消, and no polling, since
+ * nothing can change any more. The page leaves out the 暫停 switch and the 分享連結 card.
  */
 export function LiveMode({
   data,
   pauseSwitch,
   monitorLink,
   shareLink,
+  readOnly = false,
 }: {
   data: LiveData;
   pauseSwitch?: ReactNode;
   monitorLink?: ReactNode;
   shareLink?: ReactNode;
+  readOnly?: boolean;
 }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
@@ -53,6 +58,7 @@ export function LiveMode({
 
   // Each poll first asks for the 堂課: a 403 (課堂已結束, ADR 0007) stops the polling.
   useEffect(() => {
+    if (readOnly) return;
     let stopped = false;
     const t = window.setInterval(async () => {
       const res = await fetch(`/api/teacher/sessions/${data.sessionId}`, { cache: "no-store" }).catch(() => null);
@@ -69,7 +75,7 @@ export function LiveMode({
       stopped = true;
       window.clearInterval(t);
     };
-  }, [router, data.sessionId]);
+  }, [router, data.sessionId, readOnly]);
 
   if (ended) {
     return (
@@ -96,19 +102,24 @@ export function LiveMode({
         {pauseSwitch}
         <div style={ui.row}>
           {monitorLink}
-          <ConfirmButton
-            label="重置堂課"
-            confirmLabel="確定重置？清空全部預約與 API 呼叫紀錄"
-            onConfirm={() => act("POST", "/reset")}
-          />
+          {readOnly ? null : (
+            <ConfirmButton
+              label="重置堂課"
+              confirmLabel="確定重置？清空全部預約與 API 呼叫紀錄"
+              onConfirm={() => act("POST", "/reset")}
+            />
+          )}
         </div>
       </section>
       {error ? <p style={{ ...ui.alert, margin: 0 }}>{error}</p> : null}
       <Stats stats={data.stats} />
       <div style={{ display: "flex", gap: 16, alignItems: "flex-start", flexWrap: "wrap" }}>
         <section style={{ ...ui.card, padding: 16, flex: "1 1 480px", minWidth: 0 }}>
-          <h2 style={ui.h2}>預約（可強制取消）</h2>
-          <BookingList bookings={data.bookings} onCancel={(id) => act("DELETE", `/bookings/${id}`)} />
+          <h2 style={ui.h2}>{readOnly ? "預約" : "預約（可強制取消）"}</h2>
+          <BookingList
+            bookings={data.bookings}
+            onCancel={readOnly ? undefined : (id) => act("DELETE", `/bookings/${id}`)}
+          />
         </section>
         <div style={{ display: "grid", gap: 16, flex: "1 1 320px", minWidth: 0 }}>
           <section style={{ ...ui.card, padding: 16 }}>
@@ -150,7 +161,8 @@ function Stats({ stats }: { stats: SessionStats }) {
   );
 }
 
-function BookingList({ bookings, onCancel }: { bookings: SessionBooking[]; onCancel: (bookingId: string) => void }) {
+/** 預約 by date; each with 強制取消 when `onCancel` is given. */
+function BookingList({ bookings, onCancel }: { bookings: SessionBooking[]; onCancel?: (bookingId: string) => void }) {
   if (bookings.length === 0) return <p style={{ ...ui.muted, margin: 0 }}>還沒有預約。</p>;
   const dates = [...new Set(bookings.map((b) => b.date))];
   return (
@@ -182,12 +194,16 @@ function BookingList({ bookings, onCancel }: { bookings: SessionBooking[]; onCan
                 <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {b.display_name} <span style={{ ...ui.muted, fontSize: 12 }}>{clock(b.booked_at)}</span>
                 </span>
-                <ConfirmButton
-                  label="強制取消"
-                  confirmLabel="確定取消？"
-                  style={ui.buttonGhost}
-                  onConfirm={() => onCancel(b.booking_id)}
-                />
+                {onCancel ? (
+                  <ConfirmButton
+                    label="強制取消"
+                    confirmLabel="確定取消？"
+                    style={ui.buttonGhost}
+                    onConfirm={() => onCancel(b.booking_id)}
+                  />
+                ) : (
+                  <span />
+                )}
               </div>
             ))}
         </div>

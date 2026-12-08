@@ -36,8 +36,18 @@ describe("GET /api/teacher/me — 教師身分與可管理的班級", () => {
     expect(await res.json()).toMatchObject({
       is_admin: true,
       classes: [
-        { id: 56, class_sessions: [{ id: 789, name: "第 5 堂" }] },
-        { id: 57, class_sessions: [{ id: 790, name: "第 2 堂" }] },
+        {
+          id: 56,
+          class_sessions: [
+            { id: 788, name: "第 4 堂", session_at: "2026-12-09T02:00:00+00:00", status: "ended" },
+            { id: 789, name: "第 5 堂", session_at: "2026-12-16T02:00:00+00:00", status: "in_progress" },
+            { id: 791, name: "第 6 堂", session_at: "2026-12-23T02:00:00+00:00", status: "upcoming" },
+          ],
+        },
+        {
+          id: 57,
+          class_sessions: [{ id: 790, name: "第 2 堂", session_at: "2026-12-16T02:00:00+00:00", status: "in_progress" }],
+        },
       ],
     });
   });

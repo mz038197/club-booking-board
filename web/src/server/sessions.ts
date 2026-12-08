@@ -1,8 +1,10 @@
 import type { BoardSlot } from "@/board/types";
+import { arrangeClassSessions } from "./class-session-order";
 import type { Db } from "./db";
 import { DEFAULT_HOLD_NAME } from "./holds";
 import { ApiError } from "./http/errors";
 import { posterOf, type PosterCols } from "./poster";
+import type { ClassSessionRef, ClassSessionState } from "./router-gateway";
 
 /** 堂課 / 可借格 data access. A 堂課 belongs to one router 課堂 (ADR 0007). */
 
@@ -99,20 +101,39 @@ const COPIED_SETTING_COLUMNS = ["per_student_limit", "mask_names", "auto_follow"
 export const NO_COPY_SOURCE_NOTICE = "這個班級在這個課堂之前沒有可複製的堂課";
 
 /**
- * The 堂課 that 複製堂課 into `classSessionId` takes from: the 堂課 of the latest 課堂 of
- * the same 班級 before it. The router gives 課堂 ids in creation order, so 「before」 is a
- * smaller id. `null` when there is none.
+ * The 堂課 that 複製堂課 into `classSessionId` takes from (ADR 0008): of the 班級's 課堂
+ * (`classSessions`, from teacher-classes) that start before it and have a 堂課, the latest.
+ * 已結束 課堂 count. The order is `session_at`, not the 課堂 id: a back-filled 課堂 has a
+ * larger id. `null` when there is none.
  */
 export async function copySourceFor(
   db: Db,
-  input: { classId: number; classSessionId: number },
+  input: { classId: number; classSessionId: number; classSessions: readonly ClassSessionRef[] },
 ): Promise<Session | null> {
-  const [row] = await db.query<SessionRow>(
+  const { ordered } = arrangeClassSessions(input.classSessions);
+  return copySourceAmong(db, input.classId, input.classSessionId, ordered);
+}
+
+/** `copySourceFor` with the 課堂 already in start-time order (`arrangeClassSessions`). */
+async function copySourceAmong(
+  db: Db,
+  classId: number,
+  classSessionId: number,
+  ordered: readonly ClassSessionRef[],
+): Promise<Session | null> {
+  const target = ordered.find((s) => s.id === classSessionId);
+  if (!target) return null;
+  const earlier = ordered
+    .filter((s) => Date.parse(s.sessionAt) < Date.parse(target.sessionAt))
+    .map((s) => s.id);
+  if (earlier.length === 0) return null;
+  const rows = await db.query<SessionRow>(
     `SELECT ${sessionCols()} FROM sessions
-      WHERE class_id = $1 AND class_session_id < $2
-      ORDER BY class_session_id DESC LIMIT 1`,
-    [input.classId, input.classSessionId],
+      WHERE class_id = $1 AND class_session_id = ANY($2::integer[])`,
+    [classId, earlier],
   );
+  const latest = earlier.findLast((id) => rows.some((r) => r.class_session_id === id));
+  const row = rows.find((r) => r.class_session_id === latest);
   return row ? toSession(row) : null;
 }
 
@@ -125,7 +146,13 @@ export async function copySourceFor(
  */
 export async function copySession(
   db: Db,
-  input: { classId: number; classSessionId: number; name: string; now: Date },
+  input: {
+    classId: number;
+    classSessionId: number;
+    classSessions: readonly ClassSessionRef[];
+    name: string;
+    now: Date;
+  },
 ): Promise<Session> {
   return db.transaction(async (tx) => {
     const source = await copySourceFor(tx, input);
@@ -209,28 +236,39 @@ export async function sessionsOfClassSessions(db: Db, classSessionIds: number[])
   }));
 }
 
-/** A 進行中 課堂 of a 班級 with its 堂課, and for a 課堂 without one, the 複製堂課 source. */
+/** A 課堂 of a 班級 with its state and 堂課, and for a 課堂 without one, the 複製堂課 source. */
 export type ClassSessionChoice = {
   id: number;
   name: string;
+  sessionAt: string;
+  status: ClassSessionState;
   session: SessionSummary | null;
-  /** The 堂課 that 複製堂課 would copy; `null` when the 課堂 has a 堂課 or there is no source. */
+  /** The 堂課 that 複製堂課 would copy; `null` when the 課堂 has a 堂課, is 已結束, or there is no source. */
   copySource: { id: string; name: string } | null;
 };
 
-/** The 進行中 課堂 of a 班級 (in the router's order), each with its 堂課 or its 複製堂課 source. */
+/**
+ * All 課堂 of a 班級 in start-time order (`arrangeClassSessions`, ADR 0008), each with its
+ * 堂課 or its 複製堂課 source.
+ */
 export async function classSessionChoices(
   db: Db,
-  cls: { id: number; classSessions: { id: number; name: string }[] },
+  cls: { id: number; classSessions: ClassSessionRef[] },
 ): Promise<ClassSessionChoice[]> {
-  const existingSessions = await sessionsOfClassSessions(db, cls.classSessions.map((s) => s.id));
+  const { ordered } = arrangeClassSessions(cls.classSessions);
+  const existingSessions = await sessionsOfClassSessions(db, ordered.map((s) => s.id));
   return Promise.all(
-    cls.classSessions.map(async (cs) => {
+    ordered.map(async (cs) => {
       const session = existingSessions.find((s) => s.classSessionId === cs.id) ?? null;
-      const source = session ? null : await copySourceFor(db, { classId: cls.id, classSessionId: cs.id });
+      const source =
+        session || cs.status === "ended"
+          ? null
+          : await copySourceAmong(db, cls.id, cs.id, ordered);
       return {
         id: cs.id,
         name: cs.name,
+        sessionAt: cs.sessionAt,
+        status: cs.status,
         session,
         copySource: source ? { id: source.id, name: source.name } : null,
       };

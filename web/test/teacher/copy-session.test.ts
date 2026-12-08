@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  FAKE_CLASSES,
+  FAKE_CLASS_SESSION_ID,
+  FAKE_ENDED_CLASS_SESSION_ID,
   FAKE_KEYS,
   FAKE_NEXT_CLASS_SESSION_ID,
   FAKE_TEACHERS,
@@ -7,13 +10,13 @@ import {
 } from "@/server/router-gateway/fake";
 import type { RouterGateway } from "@/server/router-gateway";
 import type { Db } from "@/server/db";
-import { copySession, createSession } from "@/server/sessions";
+import { addSlots, copySession, createSession } from "@/server/sessions";
 import { setupTestApp, type TestApp } from "../helpers/app";
 import { teacherCookie } from "../helpers/teacher";
 
 /**
- * 複製堂課 (ADR 0007): 班級 56 has two 進行中 課堂 here — 789 「第 5 堂」 (the earlier one,
- * FAKE_KEYS.studentA) and 791 「第 6 堂」 (the later one, FAKE_KEYS.studentANextClassSession).
+ * 複製堂課 (ADR 0007, 0008): 班級 56 has 789 「第 5 堂」 (進行中, FAKE_KEYS.studentA) and the
+ * next 課堂 791 「第 6 堂」 (未開始, FAKE_KEYS.studentANextClassSession). A teacher prepares 791 early.
  */
 let app: TestApp;
 
@@ -26,25 +29,8 @@ const A102 = "2026-12-16_12:10-13:00_A102";
 const A103 = "2026-12-16_12:10-13:00_A103";
 const POSTER = { title: "吉他社迎新", body: "歡迎大家來吉他社玩，自備撥片，現場有老師帶大家彈第一首歌！" };
 
-function twoClassSessionsGateway(): RouterGateway {
-  const fake = createFakeGateway({});
-  return {
-    ...fake,
-    async teacherClasses(userId) {
-      const answer = await fake.teacherClasses(userId);
-      if (!answer.ok) return answer;
-      return {
-        ...answer,
-        classes: answer.classes.map((c) =>
-          c.id === 56 ? { ...c, classSessions: [...c.classSessions, { id: NEXT, name: "第 6 堂" }] } : c,
-        ),
-      };
-    },
-  };
-}
-
 beforeEach(async () => {
-  app = await setupTestApp({ gateway: twoClassSessionsGateway() });
+  app = await setupTestApp();
 });
 afterEach(async () => {
   await app.close();
@@ -183,6 +169,7 @@ describe("which 堂課 複製堂課 copies", () => {
     expect(((await list.json()).class_sessions as { copy_source: unknown }[]).map((s) => s.copy_source)).toEqual([
       null,
       null,
+      null,
     ]);
 
     const res = await copyInto(789);
@@ -212,6 +199,80 @@ describe("which 堂課 複製堂課 copies", () => {
   });
 });
 
+describe("「the previous 課堂」 goes by start time, not by 課堂 id (ADR 0008)", () => {
+  /** 班級 56 plus 「補課」 (id 800): made after 791 but starts before it, on 12-20. */
+  const BACKFILLED = 800;
+  function gatewayWithBackfilled(): RouterGateway {
+    const fake = createFakeGateway({});
+    return {
+      ...fake,
+      async teacherClasses(userId) {
+        const answer = await fake.teacherClasses(userId);
+        if (!answer.ok) return answer;
+        return {
+          ...answer,
+          classes: answer.classes.map((c) =>
+            c.id === FAKE_CLASSES.monday.id
+              ? {
+                  ...c,
+                  classSessions: [
+                    ...c.classSessions,
+                    { id: BACKFILLED, name: "補課", sessionAt: "2026-12-20T02:00:00+00:00", status: "upcoming" as const },
+                  ],
+                }
+              : c,
+          ),
+        };
+      },
+    };
+  }
+
+  async function copySourceOf(classSessionId: number) {
+    const list = await app.request("GET", "/api/teacher/classes/56/sessions", asTeacher());
+    const rows = (await list.json()).class_sessions as { id: number; copy_source: { name: string } | null }[];
+    return rows.find((s) => s.id === classSessionId)?.copy_source ?? null;
+  }
+
+  it("copies a back-filled 課堂's 堂課 into the 課堂 made before it but starting after it", async () => {
+    await app.close();
+    app = await setupTestApp({ gateway: gatewayWithBackfilled() });
+    await makeSource();
+    const backfilled = await makeSession(BACKFILLED, { name: "補課的堂課" });
+    expect(backfilled.status).toBe(201);
+    const backfilledId = (await backfilled.json()).session.id as string;
+    await addSlots(app.db, backfilledId, [{ date: "2026-12-20", start: "12:10", end: "13:00", room: "B201" }]);
+
+    expect(await copySourceOf(NEXT)).toEqual({ id: backfilledId, name: "補課的堂課" });
+    const made = (await (await copyInto(NEXT)).json()).session;
+    expect(((await sessionDetail(made.id)).slots as { slot_id: string }[]).map((s) => s.slot_id)).toEqual([
+      "2026-12-20_12:10-13:00_B201",
+    ]);
+  });
+
+  it("takes an 已結束 課堂's 堂課 as the source", async () => {
+    const ended = await createSession(app.db, { classId: 56, classSessionId: FAKE_ENDED_CLASS_SESSION_ID, name: "第 4 堂的堂課" });
+    await addSlots(app.db, ended.id, [{ date: "2026-12-09", start: "12:10", end: "13:00", room: "C301" }]);
+
+    expect(await copySourceOf(FAKE_CLASS_SESSION_ID)).toEqual({ id: ended.id, name: "第 4 堂的堂課" });
+    const made = (await (await copyInto(FAKE_CLASS_SESSION_ID)).json()).session;
+    expect((await sessionDetail(made.id)).slots).toHaveLength(1);
+  });
+
+  it("skips an earlier 課堂 that has no 堂課", async () => {
+    const ended = await createSession(app.db, { classId: 56, classSessionId: FAKE_ENDED_CLASS_SESSION_ID, name: "第 4 堂的堂課" });
+
+    expect(await copySourceOf(NEXT)).toEqual({ id: ended.id, name: "第 4 堂的堂課" });
+    expect((await copyInto(NEXT)).status).toBe(201);
+  });
+
+  it("ignores a 堂課 whose 課堂 is not in the 班級's list", async () => {
+    await createSession(app.db, { classId: 56, classSessionId: 700, name: "不在清單的堂課" });
+
+    expect(await copySourceOf(FAKE_CLASS_SESSION_ID)).toBeNull();
+    expect((await copyInto(FAKE_CLASS_SESSION_ID)).status).toBe(400);
+  });
+});
+
 describe("複製堂課 is one transaction", () => {
   /** A Db whose transactions fail on the step that copies the 教師保留. */
   function failingOnHolds(db: Db): Db {
@@ -230,7 +291,13 @@ describe("複製堂課 is one transaction", () => {
     await makeSource();
 
     await expect(
-      copySession(failingOnHolds(app.db), { classId: 56, classSessionId: NEXT, name: "第 6 堂", now: new Date() }),
+      copySession(failingOnHolds(app.db), {
+        classId: 56,
+        classSessionId: NEXT,
+        classSessions: FAKE_CLASSES.monday.classSessions,
+        name: "第 6 堂",
+        now: new Date(),
+      }),
     ).rejects.toThrow("disk full");
 
     const list = await app.request("GET", "/api/teacher/classes/56/sessions", asTeacher());

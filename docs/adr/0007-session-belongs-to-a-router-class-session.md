@@ -1,6 +1,6 @@
 # 堂課綁在 router 的進行中課堂上，一個課堂一個堂課
 
-狀態：proposed。取代 [0004](0004-session-belongs-to-a-class-without-an-open-switch.md)。
+狀態：proposed。取代 [0004](0004-session-belongs-to-a-class-without-an-open-switch.md)。由 [0008](0008-prepare-before-and-read-after-a-class-session.md) 修訂：教師清單列出所有課堂，未開始可以準備，已結束唯讀。
 
 教師進後台時，只需要看到自己進行中的班級（router 的「課程」），和每個班級下進行中的課堂。教師在一個進行中的課堂裡建堂課，學生用這個課堂的課堂金鑰進來預約。所以堂課不再掛在班級下，改為綁在 router 的課堂（Class Session）上。一個課堂最多一個堂課，每個堂課都獨立。班級不再有「目前堂課」：學生的課堂金鑰說明他屬於哪個課堂，系統用這個課堂找到堂課。
 

@@ -26,16 +26,21 @@ async function studentSlots(key: string = FAKE_KEYS.studentA) {
   return app.request("GET", "/api/v1/slots", { key });
 }
 
-describe("GET /api/teacher/classes/:classId/sessions — 班級的進行中課堂與它們的堂課", () => {
+describe("GET /api/teacher/classes/:classId/sessions — 班級的課堂與它們的堂課", () => {
   beforeEach(async () => {
     app = await setupTestApp();
   });
 
-  it("lists only the 進行中 課堂 the router answered, each without a 堂課 at first", async () => {
+  it("lists the 課堂 the router answered, each without a 堂課 at first", async () => {
     const res = await app.request("GET", "/api/teacher/classes/56/sessions", asTeacher());
 
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ class_sessions: [{ id: 789, name: "第 5 堂", session: null, copy_source: null }] });
+    const list = (await res.json()).class_sessions as { id: number; session: unknown }[];
+    expect(list.map((s) => [s.id, s.session])).toEqual([
+      [788, null],
+      [789, null],
+      [791, null],
+    ]);
   });
 
   it("shows the 堂課 of a 課堂 once it is made", async () => {
@@ -43,10 +48,14 @@ describe("GET /api/teacher/classes/:classId/sessions — 班級的進行中課�
 
     const res = await app.request("GET", "/api/teacher/classes/56/sessions", asTeacher());
 
-    expect(await res.json()).toEqual({
-      class_sessions: [
-        { id: 789, name: "第 5 堂", session: { id: made.id, name: "12/16 社團教室", slot_count: 0 }, copy_source: null },
-      ],
+    const list = (await res.json()).class_sessions as { id: number }[];
+    expect(list.find((s) => s.id === 789)).toEqual({
+      id: 789,
+      name: "第 5 堂",
+      session_at: "2026-12-16T02:00:00+00:00",
+      status: "in_progress",
+      session: { id: made.id, name: "12/16 社團教室", slot_count: 0 },
+      copy_source: null,
     });
   });
 
@@ -57,7 +66,7 @@ describe("GET /api/teacher/classes/:classId/sessions — 班級的進行中課�
   });
 });
 
-describe("POST /api/teacher/classes/:classId/sessions — 在進行中的課堂裡建堂課", () => {
+describe("POST /api/teacher/classes/:classId/sessions — 在未開始或進行中的課堂裡建堂課", () => {
   beforeEach(async () => {
     app = await setupTestApp();
   });
@@ -105,7 +114,7 @@ describe("POST /api/teacher/classes/:classId/sessions — 在進行中的課堂�
     expect((await (await studentSlots(FAKE_KEYS.otherClass)).json()).session.id).toBe(wednesday.id);
   });
 
-  it("refuses a 課堂 that is not a 進行中 課堂 of this 班級 with 403, and makes nothing", async () => {
+  it("refuses a 課堂 that is not a 課堂 of this 班級 with 403, and makes nothing", async () => {
     for (const class_session_id of [790, 12345]) {
       const res = await app.request("POST", "/api/teacher/classes/56/sessions", {
         ...asTeacher(),

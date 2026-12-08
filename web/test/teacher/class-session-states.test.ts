@@ -111,13 +111,13 @@ describe("a 未開始 課堂 — the teacher prepares its 堂課", () => {
     expect(res.status).toBe(404);
   });
 
-  it("refuses a teacher who does not manage the 班級 with 「課堂已結束」: class-session-status says only that it is not 進行中", async () => {
+  it("refuses a teacher who does not manage the 班級 with 403 FORBIDDEN 「你沒有管理這個班級的權限」", async () => {
     const id = await prepare();
 
     const res = await call("GET", `/api/teacher/sessions/${id}`, undefined, otherTeacher);
 
     expect(res.status).toBe(403);
-    expect((await res.json()).code).toBe("CLASS_SESSION_ENDED");
+    expect(await res.json()).toEqual({ code: "FORBIDDEN", message: "你沒有管理這個班級的權限" });
   });
 });
 
@@ -192,7 +192,7 @@ describe("a 堂課 whose 班級 is not in the teacher's list (ADR 0008)", () => 
         return { ...answer, classes: answer.classes.filter((c) => c.id !== 56) };
       },
       async classSessionStatus() {
-        return { ok: true, inProgress: false };
+        return { ok: true, inProgress: false, status: "ended" };
       },
     };
   }

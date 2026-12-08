@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import badRequest from "../../../test/fixtures/router/class-session-status/bad-request.json";
 import inProgress from "../../../test/fixtures/router/class-session-status/in-progress.json";
-import notInProgress from "../../../test/fixtures/router/class-session-status/not-in-progress.json";
+import ended from "../../../test/fixtures/router/class-session-status/ended.json";
 import unauthorized from "../../../test/fixtures/router/class-session-status/unauthorized.json";
+import upcoming from "../../../test/fixtures/router/class-session-status/upcoming.json";
 import { createRouterGateway } from "./real";
 
 type Call = { url: string; init: RequestInit };
@@ -36,21 +37,32 @@ describe("router gateway classSessionStatus", () => {
 
     const result = await makeGateway(router.fetchFn).classSessionStatus(301);
 
-    expect(result).toEqual({ ok: true, inProgress: true });
+    expect(result).toEqual({ ok: true, inProgress: true, status: "in_progress" });
     expect(router.calls[0].url).toBe("https://router.test/internal/class-session-status");
     expect(router.calls[0].init.method).toBe("POST");
     expect(new Headers(router.calls[0].init.headers).get("authorization")).toBe("Bearer svc-secret");
     expect(JSON.parse(String(router.calls[0].init.body))).toEqual({ class_session_id: 301 });
   });
 
-  it("reads a 課堂 that is not in progress", async () => {
-    const router = routerAnswering(() => json(notInProgress));
-    expect(await makeGateway(router.fetchFn).classSessionStatus(302)).toEqual({ ok: true, inProgress: false });
+  it("reads a 課堂 that is 未開始 and one that is 已結束 (router ADR 0104)", async () => {
+    const early = routerAnswering(() => json(upcoming));
+    const over = routerAnswering(() => json(ended));
+
+    expect(await makeGateway(early.fetchFn).classSessionStatus(303)).toEqual({
+      ok: true,
+      inProgress: false,
+      status: "upcoming",
+    });
+    expect(await makeGateway(over.fetchFn).classSessionStatus(302)).toEqual({
+      ok: true,
+      inProgress: false,
+      status: "ended",
+    });
   });
 
   it("caches each answer for 60 seconds per 課堂", async () => {
     let now = 5_000_000;
-    const router = routerAnswering(() => json(notInProgress));
+    const router = routerAnswering(() => json(ended));
     const gateway = makeGateway(router.fetchFn, { now: () => now });
 
     await gateway.classSessionStatus(302);
@@ -73,6 +85,8 @@ describe("router gateway classSessionStatus", () => {
       () => json({ detail: "boom" }, 500),
       () => new Response("not json"),
       () => json({ in_progress: "yes", class_session_id: 301 }),
+      () => json({ in_progress: false, class_session_id: 302 }),
+      () => json({ in_progress: false, status: "paused", class_session_id: 302 }),
       () => new Promise<Response>(() => {}),
     ];
     for (const answer of answers) {

@@ -191,13 +191,13 @@ describe("學生分享連結 — 跟著課堂失效 (ADR 0007)", () => {
   });
 
   it("answers like an expired link once the 課堂 is no longer in progress", async () => {
-    let status: ClassSessionStatus = { ok: true, inProgress: true };
+    let status: ClassSessionStatus = { ok: true, inProgress: true, status: "in_progress" };
     app = await setupTestApp({ gateway: gatewayWithStatus(() => status) });
     const session = await classWithSession();
     const link = await generate(session.id);
     expect((await app.request("GET", `/api/share/${link.token}`)).status).toBe(200);
 
-    status = { ok: true, inProgress: false };
+    status = { ok: true, inProgress: false, status: "ended" };
     const res = await app.request("GET", `/api/share/${link.token}`);
 
     expect(res.status).toBe(404);
@@ -210,7 +210,7 @@ describe("學生分享連結 — 跟著課堂失效 (ADR 0007)", () => {
       ...createFakeGateway({}),
       classSessionStatus: async (id) => {
         asked.push(id);
-        return { ok: true, inProgress: id === 789 };
+        return id === 789 ? { ok: true, inProgress: true, status: "in_progress" } : { ok: true, inProgress: false, status: "ended" };
       },
     };
     app = await setupTestApp({ gateway });
@@ -231,7 +231,7 @@ describe("學生分享連結 — 跟著課堂失效 (ADR 0007)", () => {
       routerUrl: "https://router.test",
       serviceCredential: "svc",
       fetch: (async () =>
-        Response.json({ in_progress: inProgress, class_session_id: 789 })) as unknown as typeof fetch,
+        Response.json({ in_progress: inProgress, status: inProgress ? "in_progress" : "ended", class_session_id: 789 })) as unknown as typeof fetch,
       now: () => now.getTime(),
       log: () => {},
     });
@@ -253,7 +253,7 @@ describe("學生分享連結 — 跟著課堂失效 (ADR 0007)", () => {
   });
 
   it("answers 503 ROUTER_UNAVAILABLE, not 失效, when the router cannot answer", async () => {
-    let status: ClassSessionStatus = { ok: true, inProgress: true };
+    let status: ClassSessionStatus = { ok: true, inProgress: true, status: "in_progress" };
     app = await setupTestApp({ gateway: gatewayWithStatus(() => status) });
     const session = await classWithSession();
     const link = await generate(session.id);
@@ -264,7 +264,7 @@ describe("學生分享連結 — 跟著課堂失效 (ADR 0007)", () => {
     expect(res.status).toBe(503);
     expect((await res.json()).code).toBe("ROUTER_UNAVAILABLE");
 
-    status = { ok: true, inProgress: true };
+    status = { ok: true, inProgress: true, status: "in_progress" };
     expect((await app.request("GET", `/api/share/${link.token}`)).status).toBe(200);
   });
 

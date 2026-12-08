@@ -170,10 +170,11 @@ export function createFakeGateway(env: Env): RouterGateway {
     },
 
     async classSessionStatus(classSessionId) {
-      const inProgress = Object.values(FAKE_CLASSES).some((c) =>
-        c.classSessions.some((s) => s.id === classSessionId && s.status === "in_progress"),
-      );
-      return { ok: true, inProgress };
+      const found = Object.values(FAKE_CLASSES)
+        .flatMap((c) => c.classSessions)
+        .find((s) => s.id === classSessionId);
+      const status = found?.status ?? "ended";
+      return { ok: true, inProgress: status === "in_progress", status };
     },
 
     async teacherClasses(userId) {

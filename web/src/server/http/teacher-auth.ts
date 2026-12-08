@@ -163,8 +163,8 @@ export type SessionAccessKind = "read" | "write";
 
 /**
  * Why a teacher may not touch a 堂課 whose 班級 is not in their list (ADR 0008). A 班級 that
- * ended as a whole leaves the list, so ask the router about the 課堂: not 進行中 → 403
- * CLASS_SESSION_ENDED 「課堂已結束」; still 進行中 → 403 FORBIDDEN 「你沒有管理這個班級的權限」;
+ * ended as a whole leaves the list, so ask the router about the 課堂: 已結束 → 403
+ * CLASS_SESSION_ENDED 「課堂已結束」; 未開始 or 進行中 → 403 FORBIDDEN 「你沒有管理這個班級的權限」;
  * the router cannot say → 503 ROUTER_UNAVAILABLE. Another teacher learns only that a 課堂 ended.
  */
 export async function outsideClassRefusal(
@@ -173,9 +173,9 @@ export async function outsideClassRefusal(
 ): Promise<ApiError> {
   const status = await gateway.classSessionStatus(classSessionId);
   if (!status.ok) return new ApiError(503, "ROUTER_UNAVAILABLE", ROUTER_UNAVAILABLE_NOTICE);
-  return status.inProgress
-    ? new ApiError(403, "FORBIDDEN", NOT_YOUR_CLASS_NOTICE)
-    : new ApiError(403, "CLASS_SESSION_ENDED", CLASS_SESSION_ENDED_NOTICE);
+  return status.status === "ended"
+    ? new ApiError(403, "CLASS_SESSION_ENDED", CLASS_SESSION_ENDED_NOTICE)
+    : new ApiError(403, "FORBIDDEN", NOT_YOUR_CLASS_NOTICE);
 }
 
 /**

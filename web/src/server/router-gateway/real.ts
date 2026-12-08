@@ -296,11 +296,15 @@ function readClasses(text: string): TeacherClasses | null {
   return { ok: true, isAdmin: b.is_admin, classes };
 }
 
-/** Parses a Class Session Status 200 body; `null` when it does not match the contract. */
+/**
+ * Parses a Class Session Status 200 body (`in_progress` and `status`, router ADR 0104);
+ * `null` when it does not match the contract.
+ */
 function readStatus(text: string): ClassSessionStatus | null {
   const b = parseObject(text);
   if (!b || typeof b.in_progress !== "boolean") return null;
-  return { ok: true, inProgress: b.in_progress };
+  if (!(CLASS_SESSION_STATES as readonly unknown[]).includes(b.status)) return null;
+  return { ok: true, inProgress: b.in_progress, status: b.status as ClassSessionState };
 }
 
 /**

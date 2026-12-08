@@ -36,7 +36,7 @@ export async function requireTeacherPage(): Promise<TeacherAccess> {
 /**
  * The title a teacher page (班級頁, 投影監看頁) shows for a 班級 not in the teacher's list,
  * from the same check as the 堂課 routes (`outsideClassRefusal`, ADR 0008): when the page is
- * about a 課堂 that is not 進行中, 「課堂已結束」 (the whole 班級 ended); else
+ * about a 課堂 that is 已結束, 「課堂已結束」 (the whole 班級 ended); else
  * 「你沒有管理這個班級的權限」. Redirects to the router-unavailable notice when the router
  * cannot say.
  */

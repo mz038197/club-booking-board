@@ -192,7 +192,7 @@ describe("a 堂課 whose 班級 is not in the teacher's list (ADR 0008)", () => 
         return { ...answer, classes: answer.classes.filter((c) => c.id !== 56) };
       },
       async classSessionStatus() {
-        return { ok: true, inProgress: false, status: "ended" };
+        return { ok: true, status: "ended" };
       },
     };
   }

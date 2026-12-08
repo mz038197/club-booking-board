@@ -37,7 +37,7 @@ describe("router gateway classSessionStatus", () => {
 
     const result = await makeGateway(router.fetchFn).classSessionStatus(301);
 
-    expect(result).toEqual({ ok: true, inProgress: true, status: "in_progress" });
+    expect(result).toEqual({ ok: true, status: "in_progress" });
     expect(router.calls[0].url).toBe("https://router.test/internal/class-session-status");
     expect(router.calls[0].init.method).toBe("POST");
     expect(new Headers(router.calls[0].init.headers).get("authorization")).toBe("Bearer svc-secret");
@@ -48,16 +48,16 @@ describe("router gateway classSessionStatus", () => {
     const early = routerAnswering(() => json(upcoming));
     const over = routerAnswering(() => json(ended));
 
-    expect(await makeGateway(early.fetchFn).classSessionStatus(303)).toEqual({
-      ok: true,
-      inProgress: false,
-      status: "upcoming",
-    });
-    expect(await makeGateway(over.fetchFn).classSessionStatus(302)).toEqual({
-      ok: true,
-      inProgress: false,
-      status: "ended",
-    });
+    expect(await makeGateway(early.fetchFn).classSessionStatus(303)).toEqual({ ok: true, status: "upcoming" });
+    expect(await makeGateway(over.fetchFn).classSessionStatus(302)).toEqual({ ok: true, status: "ended" });
+  });
+
+  it("falls back to in_progress when a router before ADR 0104 sends no status", async () => {
+    const open = routerAnswering(() => json({ in_progress: true, class_session_id: 301 }));
+    const over = routerAnswering(() => json({ in_progress: false, class_session_id: 302 }));
+
+    expect(await makeGateway(open.fetchFn).classSessionStatus(301)).toEqual({ ok: true, status: "in_progress" });
+    expect(await makeGateway(over.fetchFn).classSessionStatus(302)).toEqual({ ok: true, status: "ended" });
   });
 
   it("caches each answer for 60 seconds per 課堂", async () => {
@@ -85,7 +85,8 @@ describe("router gateway classSessionStatus", () => {
       () => json({ detail: "boom" }, 500),
       () => new Response("not json"),
       () => json({ in_progress: "yes", class_session_id: 301 }),
-      () => json({ in_progress: false, class_session_id: 302 }),
+      () => json({ in_progress: true, status: "ended", class_session_id: 302 }),
+      () => json({ in_progress: false, status: "in_progress", class_session_id: 301 }),
       () => json({ in_progress: false, status: "paused", class_session_id: 302 }),
       () => new Promise<Response>(() => {}),
     ];

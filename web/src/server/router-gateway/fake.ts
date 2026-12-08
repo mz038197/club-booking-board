@@ -174,7 +174,7 @@ export function createFakeGateway(env: Env): RouterGateway {
         .flatMap((c) => c.classSessions)
         .find((s) => s.id === classSessionId);
       const status = found?.status ?? "ended";
-      return { ok: true, inProgress: status === "in_progress", status };
+      return { ok: true, status };
     },
 
     async teacherClasses(userId) {

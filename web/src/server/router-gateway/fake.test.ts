@@ -25,11 +25,11 @@ describe("fake router gateway", () => {
 
   it("answers each 課堂 of FAKE_CLASSES with its state, and an unknown one as 已結束", async () => {
     const gateway = createFakeGateway({});
-    expect(await gateway.classSessionStatus(FAKE_CLASS_SESSION_ID)).toEqual({ ok: true, inProgress: true, status: "in_progress" });
-    expect(await gateway.classSessionStatus(FAKE_OTHER_CLASS_SESSION_ID)).toEqual({ ok: true, inProgress: true, status: "in_progress" });
-    expect(await gateway.classSessionStatus(FAKE_NEXT_CLASS_SESSION_ID)).toEqual({ ok: true, inProgress: false, status: "upcoming" });
-    expect(await gateway.classSessionStatus(FAKE_ENDED_CLASS_SESSION_ID)).toEqual({ ok: true, inProgress: false, status: "ended" });
-    expect(await gateway.classSessionStatus(12345)).toEqual({ ok: true, inProgress: false, status: "ended" });
+    expect(await gateway.classSessionStatus(FAKE_CLASS_SESSION_ID)).toEqual({ ok: true, status: "in_progress" });
+    expect(await gateway.classSessionStatus(FAKE_OTHER_CLASS_SESSION_ID)).toEqual({ ok: true, status: "in_progress" });
+    expect(await gateway.classSessionStatus(FAKE_NEXT_CLASS_SESSION_ID)).toEqual({ ok: true, status: "upcoming" });
+    expect(await gateway.classSessionStatus(FAKE_ENDED_CLASS_SESSION_ID)).toEqual({ ok: true, status: "ended" });
+    expect(await gateway.classSessionStatus(12345)).toEqual({ ok: true, status: "ended" });
   });
 
   it("lists a 課堂 in each of the three states for 班級 56, in start-time order", async () => {

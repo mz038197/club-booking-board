@@ -7,11 +7,10 @@ import {
   NOT_A_STUDENT_NOTICE,
   TEACHER_OAUTH_CLIENT_ID,
   TEACHER_OAUTH_SCOPE,
-  CLASS_SESSION_STATES,
   UNAVAILABLE_NOTICE,
+  isClassSessionState,
   keyPrefix,
   type ClassSessionRef,
-  type ClassSessionState,
   type ClassSessionStatus,
   type RefusalReason,
   type RouterGateway,
@@ -298,13 +297,17 @@ function readClasses(text: string): TeacherClasses | null {
 
 /**
  * Parses a Class Session Status 200 body (`in_progress` and `status`, router ADR 0104);
- * `null` when it does not match the contract.
+ * `null` when it does not match the contract. A router before ADR 0104 sends no `status`:
+ * then `in_progress` alone decides (`true` is 進行中, `false` is 已結束), so this app may
+ * deploy first. A `status` that is unknown or disagrees with `in_progress` is `null`.
  */
 function readStatus(text: string): ClassSessionStatus | null {
   const b = parseObject(text);
   if (!b || typeof b.in_progress !== "boolean") return null;
-  if (!(CLASS_SESSION_STATES as readonly unknown[]).includes(b.status)) return null;
-  return { ok: true, inProgress: b.in_progress, status: b.status as ClassSessionState };
+  if (b.status === undefined) return { ok: true, status: b.in_progress ? "in_progress" : "ended" };
+  if (!isClassSessionState(b.status)) return null;
+  if (b.in_progress !== (b.status === "in_progress")) return null;
+  return { ok: true, status: b.status };
 }
 
 /**
@@ -316,8 +319,8 @@ function readClassSession(value: unknown): ClassSessionRef | null {
   if (!ref) return null;
   const { session_at: sessionAt, status } = value as Record<string, unknown>;
   if (typeof sessionAt !== "string" || Number.isNaN(Date.parse(sessionAt))) return null;
-  if (!(CLASS_SESSION_STATES as readonly unknown[]).includes(status)) return null;
-  return { ...ref, sessionAt, status: status as ClassSessionState };
+  if (!isClassSessionState(status)) return null;
+  return { ...ref, sessionAt, status };
 }
 
 /** `{ id: integer, name: string }`, or `null`. */

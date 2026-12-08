@@ -42,6 +42,10 @@ export type ClassRef = { id: number; name: string };
 export const CLASS_SESSION_STATES = ["upcoming", "in_progress", "ended"] as const;
 export type ClassSessionState = (typeof CLASS_SESSION_STATES)[number];
 
+export function isClassSessionState(value: unknown): value is ClassSessionState {
+  return (CLASS_SESSION_STATES as readonly unknown[]).includes(value);
+}
+
 /**
  * A 課堂 of a 班級 (router Class Session). Its id is the Key Check's `class_session_id`.
  * `sessionAt` is its start time as the router sent it (ISO 8601).
@@ -60,11 +64,11 @@ export type TeacherClasses =
   | { ok: false; reason: "unavailable" };
 
 /**
- * Whether one 課堂 is 進行中, and its state (router Class Session Status, router ADR 0102,
- * 0104). A 課堂 that does not exist is answered like an 已結束 one.
+ * The state of one 課堂 (router Class Session Status, router ADR 0102, 0104). It is 進行中
+ * exactly when `status` is `in_progress`. A 課堂 that does not exist is answered like an 已結束 one.
  */
 export type ClassSessionStatus =
-  | { ok: true; inProgress: boolean; status: ClassSessionState }
+  | { ok: true; status: ClassSessionState }
   | { ok: false; reason: "unavailable" };
 
 /** `invalid`: the code, PKCE verifier or ID token was not accepted. */

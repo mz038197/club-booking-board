@@ -191,13 +191,13 @@ describe("學生分享連結 — 跟著課堂失效 (ADR 0007)", () => {
   });
 
   it("answers like an expired link once the 課堂 is no longer in progress", async () => {
-    let status: ClassSessionStatus = { ok: true, inProgress: true, status: "in_progress" };
+    let status: ClassSessionStatus = { ok: true, status: "in_progress" };
     app = await setupTestApp({ gateway: gatewayWithStatus(() => status) });
     const session = await classWithSession();
     const link = await generate(session.id);
     expect((await app.request("GET", `/api/share/${link.token}`)).status).toBe(200);
 
-    status = { ok: true, inProgress: false, status: "ended" };
+    status = { ok: true, status: "ended" };
     const res = await app.request("GET", `/api/share/${link.token}`);
 
     expect(res.status).toBe(404);
@@ -210,7 +210,7 @@ describe("學生分享連結 — 跟著課堂失效 (ADR 0007)", () => {
       ...createFakeGateway({}),
       classSessionStatus: async (id) => {
         asked.push(id);
-        return id === 789 ? { ok: true, inProgress: true, status: "in_progress" } : { ok: true, inProgress: false, status: "ended" };
+        return id === 789 ? { ok: true, status: "in_progress" } : { ok: true, status: "ended" };
       },
     };
     app = await setupTestApp({ gateway });
@@ -253,7 +253,7 @@ describe("學生分享連結 — 跟著課堂失效 (ADR 0007)", () => {
   });
 
   it("answers 503 ROUTER_UNAVAILABLE, not 失效, when the router cannot answer", async () => {
-    let status: ClassSessionStatus = { ok: true, inProgress: true, status: "in_progress" };
+    let status: ClassSessionStatus = { ok: true, status: "in_progress" };
     app = await setupTestApp({ gateway: gatewayWithStatus(() => status) });
     const session = await classWithSession();
     const link = await generate(session.id);
@@ -264,7 +264,7 @@ describe("學生分享連結 — 跟著課堂失效 (ADR 0007)", () => {
     expect(res.status).toBe(503);
     expect((await res.json()).code).toBe("ROUTER_UNAVAILABLE");
 
-    status = { ok: true, inProgress: true, status: "in_progress" };
+    status = { ok: true, status: "in_progress" };
     expect((await app.request("GET", `/api/share/${link.token}`)).status).toBe(200);
   });
 

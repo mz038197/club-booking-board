@@ -84,7 +84,7 @@ export async function openShareLink(
   if (!session) return { ok: false, reason: "gone" };
   const status = await gateway.classSessionStatus(session.classSessionId);
   if (!status.ok) return { ok: false, reason: "unavailable" };
-  return status.inProgress ? { ok: true, session } : { ok: false, reason: "gone" };
+  return status.status === "in_progress" ? { ok: true, session } : { ok: false, reason: "gone" };
 }
 
 /** The 堂課 a live token opens; null for unknown, malformed, replaced, closed or expired tokens. */

@@ -352,6 +352,7 @@ describe("學生分享連結 — 教師後台", () => {
       cookies: teacherCookie(app, teacher),
       origin: "https://booking.example.org",
     });
+    expect(res.status).toBe(201);
     const link = (await res.json()).share_link;
 
     expect(link.url).toBe(`https://booking.example.org/share/${link.token}`);

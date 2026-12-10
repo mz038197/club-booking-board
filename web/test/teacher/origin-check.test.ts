@@ -4,10 +4,7 @@ import { createSession, type Session } from "@/server/sessions";
 import { setupTestApp, type TestApp } from "../helpers/app";
 import { teacherCookie } from "../helpers/teacher";
 
-/**
- * Teacher writes answer only requests from this app's own origin (VC-75). SameSite=Lax lets
- * every *.vanscoding.com page send the teacher cookie, so the Origin header is the check.
- */
+/** Teacher writes and 登出 answer only requests from this app's public origin (VC-75, `requireSameOrigin`). */
 
 let app: TestApp;
 let session: Session;
@@ -45,6 +42,23 @@ describe("teacher writes — Origin check", () => {
     const res = await pause("https://club.vanscoding.com");
 
     expect(res.status).toBe(200);
+  });
+
+  it("compares origins, not strings: a PUBLIC_BASE_URL with the default port and a path matches", async () => {
+    vi.stubEnv("PUBLIC_BASE_URL", "https://club.vanscoding.com:443/admin");
+
+    const res = await pause("https://club.vanscoding.com");
+
+    expect(res.status).toBe(200);
+  });
+
+  it("refuses a 登出 from another *.vanscoding.com site and keeps the session cookie", async () => {
+    vi.stubEnv("PUBLIC_BASE_URL", "https://club.vanscoding.com");
+
+    const res = await app.request("POST", "/auth/logout", { origin: "https://quizzes.vanscoding.com" });
+
+    expect(res.status).toBe(403);
+    expect(res.headers.getSetCookie()).toEqual([]);
   });
 
   it("refuses a write with no Origin header", async () => {

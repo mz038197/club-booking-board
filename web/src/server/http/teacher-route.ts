@@ -8,6 +8,7 @@ import {
   parseClassId,
   requireClassAccess,
   requireSessionAccess,
+  requireSameOrigin,
   requireTeacher,
   type TeacherAccess,
 } from "./teacher-auth";
@@ -19,6 +20,7 @@ import {
  * except that `sessionRoute` answers 403 CLASS_SESSION_ENDED when the router says the 堂課's 課堂
  * is not 進行中 (the whole 班級 ended). `sessionRoute` also answers 403 CLASS_SESSION_ENDED 「課堂已結束」 for a 堂課 whose 課堂 is no longer listed,
  * and for a write (any method but GET and HEAD) to a 堂課 whose 課堂 is 已結束: it is read-only (ADR 0008).
+ * Both answer 403 FORBIDDEN to a write whose Origin is not this app's public origin (`requireSameOrigin`, VC-75).
  */
 
 type Ctx<P> = { params: Promise<P> };
@@ -38,6 +40,7 @@ export function classRoute<P extends { classId: string }>(
   fn: (args: ClassRouteArgs, params: P) => Promise<Response>,
 ) {
   return handle(async (req: Request, ctx: Ctx<P>) => {
+    if (!READ_METHODS.has(req.method)) requireSameOrigin(req);
     const deps = await getDeps();
     const access = await requireTeacher(req, deps);
     const params = await ctx.params;
@@ -54,6 +57,7 @@ export function sessionRoute<P extends { id: string }>(
   fn: (args: SessionRouteArgs<P>) => Promise<Response>,
 ) {
   return handle(async (req: Request, ctx: Ctx<P>) => {
+    if (!READ_METHODS.has(req.method)) requireSameOrigin(req);
     const deps = await getDeps();
     const access = await requireTeacher(req, deps);
     const params = await ctx.params;

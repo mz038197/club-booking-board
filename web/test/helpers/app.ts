@@ -15,6 +15,11 @@ export type RequestOptions = {
   headers?: Record<string, string>;
   /** Sent as the `Cookie` header (see `teacherCookie` in ./teacher.ts). */
   cookies?: Record<string, string>;
+  /**
+   * Sent as the `Origin` header. A browser sends one on every method but GET and HEAD,
+   * so those methods default to the app's own origin, `http://localhost`. `null` sends none.
+   */
+  origin?: string | null;
 };
 
 export type TestApp = {
@@ -58,6 +63,9 @@ export async function setupTestApp(
       const route = await resolveRoute(method, url.pathname);
       if (!route) throw new Error(`No route for ${method} ${url.pathname} in test/helpers/routes.ts`);
       const headers = new Headers(options.headers);
+      const origin =
+        options.origin === undefined && !["GET", "HEAD"].includes(method) ? url.origin : options.origin;
+      if (origin) headers.set("origin", origin);
       if (options.key) headers.set("authorization", `Bearer ${options.key}`);
       if (options.cookies) {
         headers.set(

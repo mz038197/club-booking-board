@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import type { Deps } from "../deps";
 import type { ClassSessionRef, RouterGateway, Teacher, TeacherClass } from "../router-gateway";
 import { CLASS_SESSION_ENDED_NOTICE } from "@/client/api-answer";
+import { publicBaseUrl } from "../public-urls";
 import { ApiError } from "./errors";
 import { ROUTER_UNAVAILABLE_NOTICE } from "./student-auth";
 
@@ -10,6 +11,7 @@ export const TEACHER_COOKIE = "cbb_teacher";
 export const TEACHER_SESSION_SECONDS = 12 * 60 * 60;
 
 export const LOGIN_REQUIRED_NOTICE = "請先登入教師後台";
+export const CROSS_SITE_NOTICE = "請從本站的教師後台操作";
 export const NOT_YOUR_CLASS_NOTICE = "你沒有管理這個班級的權限";
 export { CLASS_SESSION_ENDED_NOTICE };
 
@@ -121,6 +123,16 @@ export async function requireTeacher(req: Request, deps: Deps): Promise<TeacherA
   const access = await teacherAccess(readCookie(req, TEACHER_COOKIE), deps);
   if (!access) throw new ApiError(401, "UNAUTHORIZED", LOGIN_REQUIRED_NOTICE);
   return access;
+}
+
+/**
+ * Refuses a teacher write sent from another site: 403 FORBIDDEN unless the Origin header is
+ * this app's public origin (PUBLIC_BASE_URL). SameSite=Lax lets every *.vanscoding.com page
+ * send the teacher cookie, so this check stops those pages (VC-75).
+ */
+export function requireSameOrigin(req: Request): void {
+  const expected = publicBaseUrl(process.env, new URL(req.url).origin);
+  if (req.headers.get("origin") !== expected) throw new ApiError(403, "FORBIDDEN", CROSS_SITE_NOTICE);
 }
 
 /** Parses a `班級` id path param; 400 INVALID_REQUEST when it is not a positive integer. */

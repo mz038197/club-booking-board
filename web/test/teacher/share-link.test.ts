@@ -347,7 +347,12 @@ describe("學生分享連結 — 教師後台", () => {
     app = await setupTestApp();
     const session = await classWithSession();
 
-    const link = await generate(session.id);
+    // The browser is on PUBLIC_BASE_URL (teacher writes require it); the request arrives on http://localhost.
+    const res = await app.request("POST", `/api/teacher/sessions/${session.id}/share-link`, {
+      cookies: teacherCookie(app, teacher),
+      origin: "https://booking.example.org",
+    });
+    const link = (await res.json()).share_link;
 
     expect(link.url).toBe(`https://booking.example.org/share/${link.token}`);
   });

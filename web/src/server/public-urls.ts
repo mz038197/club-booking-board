@@ -33,7 +33,7 @@ export type AgentBuilderSettings = {
   mcpUrl: string;
   authorizationUrl: string;
   tokenUrl: string;
-  scope: "classroom";
+  scope: "student key";
   clientId: string;
 };
 
@@ -52,7 +52,7 @@ export function agentBuilderSettings(env: Env, requestOrigin: string): AgentBuil
       ? env.AGENT_BUILDER_AUTHORIZATION_URL.trim()
       : `${router}/oauth/authorize`,
     tokenUrl: set(env.AGENT_BUILDER_TOKEN_URL) ? env.AGENT_BUILDER_TOKEN_URL.trim() : `${router}/oauth/token`,
-    scope: "classroom",
+    scope: "student key",
     clientId: set(env.AGENT_BUILDER_CLIENT_ID) ? env.AGENT_BUILDER_CLIENT_ID.trim() : DEFAULT_AGENT_BUILDER_CLIENT_ID,
   };
 }

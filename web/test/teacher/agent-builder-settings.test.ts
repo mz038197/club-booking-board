@@ -11,7 +11,7 @@ describe("Agent Builder 設定 values", () => {
       mcpUrl: "https://mcp.vanscoding.com/mcp-oauth/",
       authorizationUrl: "https://ai.vanscoding.com/oauth/authorize",
       tokenUrl: "https://ai.vanscoding.com/oauth/token",
-      scope: "classroom",
+      scope: "student key",
       clientId: "agent-builder",
     });
   });
@@ -40,7 +40,7 @@ describe("Agent Builder 設定 values", () => {
       mcpUrl: "https://mcp.example.com/mcp-oauth/",
       authorizationUrl: "https://router.example.com/oauth/authorize",
       tokenUrl: "https://router.example.com/oauth/token",
-      scope: "classroom",
+      scope: "student key",
       clientId: "mitac-space-1",
     });
   });
@@ -61,7 +61,7 @@ describe("課前準備・Agent Builder 設定 card", () => {
     ["MCP URL", "https://mcp.vanscoding.com/mcp-oauth/"],
     ["Authorization URL", "https://ai.vanscoding.com/oauth/authorize"],
     ["Token URL", "https://ai.vanscoding.com/oauth/token"],
-    ["Scope", "classroom"],
+    ["Scope", "student key"],
     ["Client ID", "agent-builder"],
   ])("offers %s (%s) with a copy button", (label, value) => {
     expect(html).toContain(value);

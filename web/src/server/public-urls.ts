@@ -7,7 +7,7 @@ type Env = Record<string, string | undefined>;
 const DEFAULT_ROUTER_URL = "https://ai.vanscoding.com";
 /** vans-mcp-server's OAuth entry (vans ADR 0004). */
 const DEFAULT_MCP_URL = "https://mcp.vanscoding.com/mcp-oauth/";
-/** OAuth Client registered in the router for Agent Builder (router ADR 0094). */
+/** OAuth Client registered in the router for Agent Builder (router ADR 0094; scope `student key`, ADR 0109). */
 const DEFAULT_AGENT_BUILDER_CLIENT_ID = "agent-builder";
 
 const trimSlash = (url: string) => url.replace(/\/+$/, "");
@@ -39,7 +39,8 @@ export type AgentBuilderSettings = {
 
 /**
  * Values the teacher pastes into Agent Builder, once per space. Both the API tool and
- * the MCP Server use OAuth 2.0 (user authorization) against the router (router ADR 0094).
+ * the MCP Server use OAuth 2.0 (user authorization) against the router (router ADR 0094),
+ * with the scope `student key` (router ADR 0109).
  */
 export function agentBuilderSettings(env: Env, requestOrigin: string): AgentBuilderSettings {
   const router = trimSlash(

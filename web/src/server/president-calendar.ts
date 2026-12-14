@@ -87,16 +87,42 @@ export async function deletePresidentBusy(
   return toBusy(rows[0]);
 }
 
+/** A date range of the 社長行事曆, both ends included; a missing end sets no limit on that side. */
+export type DateRange = { from?: string; to?: string };
+
+const DATE_FORMAT = /^\d{4}-\d{2}-\d{2}$/;
+
+const rangeEnd = (value: string | null, what: "from" | "to"): string | undefined => {
+  if (value === null || value === "") return undefined;
+  if (!DATE_FORMAT.test(value)) throw bad(`${what} 必須是 YYYY-MM-DD，例如 2026-12-17`);
+  if (!isRealDate(value)) throw bad(`${what} 的日期 ${value} 不存在`);
+  return value;
+};
+
+/** Reads the optional query `from` and `to` (YYYY-MM-DD); 400 INVALID_REQUEST with the reason otherwise. */
+export function parseDateRange(query: URLSearchParams): DateRange {
+  const from = rangeEnd(query.get("from"), "from");
+  const to = rangeEnd(query.get("to"), "to");
+  if (from && to && from > to) throw bad(`from（${from}）不能晚於 to（${to}）`);
+  return { from, to };
+}
+
 /**
- * The 社長行事曆 of a 堂課: sorted by date, then 整天 first, then start time
- * (then the order they were added).
+ * The 社長行事曆 of a 堂課, or only the days in `range` (both ends included):
+ * sorted by date, then 整天 first, then start time (then the order they were added).
  */
-export async function presidentCalendarOf(db: Db, sessionId: string): Promise<PresidentBusy[]> {
+export async function presidentCalendarOf(
+  db: Db,
+  sessionId: string,
+  range: DateRange = {},
+): Promise<PresidentBusy[]> {
   const rows = await db.query<BusyRow>(
     `SELECT ${COLUMNS} FROM president_busy
       WHERE session_id = $1
+        AND ($2::text IS NULL OR date >= $2)
+        AND ($3::text IS NULL OR date <= $3)
       ORDER BY date, start_time NULLS FIRST, end_time, created_at, id`,
-    [sessionId],
+    [sessionId, range.from ?? null, range.to ?? null],
   );
   return rows.map(toBusy);
 }

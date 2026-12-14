@@ -79,9 +79,29 @@ export function studentOpenApi(apiBaseUrl: string) {
           description:
             "回傳老師為這個課堂的堂課設定的社長行事曆：社長有事、不能參加社團活動的日子與時段。" +
             "每一筆有日期、名稱與時段；all_day 為 true 表示整天有事，這時沒有時段。" +
-            "清單依日期排序，同一天整天有事的排在最前面，其他依開始時間排序。只能查看，不能修改。",
+            "清單依日期排序，同一天整天有事的排在最前面，其他依開始時間排序。只能查看，不能修改。" +
+            "可用 from、to 限定日期範圍（兩端都包含在內）；都不給時回傳全部。",
+          parameters: [
+            {
+              name: "from",
+              in: "query",
+              required: false,
+              description: "範圍的第一天，格式 YYYY-MM-DD，這一天包含在內。不給表示不限定開始日期。",
+              schema: { type: "string", format: "date", example: "2026-12-17" },
+            },
+            {
+              name: "to",
+              in: "query",
+              required: false,
+              description: "範圍的最後一天，格式 YYYY-MM-DD，這一天包含在內。不給表示不限定結束日期。",
+              schema: { type: "string", format: "date", example: "2026-12-31" },
+            },
+          ],
           responses: {
             "200": { description: "這個課堂的堂課與它的社長行事曆", content: json("PresidentCalendar") },
+            "400": errorResponse(
+              "INVALID_REQUEST：from 或 to 不是 YYYY-MM-DD、日期不存在（例如 2026-02-30），或 from 晚於 to；message 說明是哪一個問題",
+            ),
             ...commonErrors,
           },
         },

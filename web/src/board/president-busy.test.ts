@@ -14,10 +14,9 @@ describe("presidentBusyNameError — 社長有事的名稱", () => {
 describe("presidentBusyTimeError — 社長有事的時段", () => {
   it("takes no 時段 (整天) or a full HH:MM 時段 whose end is later than its start", () => {
     expect(presidentBusyTimeError(null, null)).toBeNull();
-    expect(presidentBusyTimeError("", "")).toBeNull();
     expect(presidentBusyTimeError("13:00", "15:00")).toBeNull();
-    expect(presidentBusyTimeError("13:00", "")).toBe("時段的開始和結束要都填或都不填");
-    expect(presidentBusyTimeError(undefined, "15:00")).toBe("時段的開始和結束要都填或都不填");
+    expect(presidentBusyTimeError("13:00", null)).toBe("時段的開始和結束要都填或都不填");
+    expect(presidentBusyTimeError(null, "15:00")).toBe("時段的開始和結束要都填或都不填");
     expect(presidentBusyTimeError("24:00", "25:00")).toBe("時段必須是 HH:MM，例如 13:00");
     expect(presidentBusyTimeError("15:00", "13:00")).toBe("時段 15:00–13:00 的結束必須晚於開始");
   });

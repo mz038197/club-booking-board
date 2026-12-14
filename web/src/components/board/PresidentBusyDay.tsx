@@ -2,21 +2,27 @@
 
 import { useId, useState } from "react";
 import { ui } from "@/app/ui";
-import { presidentBusyNameError, presidentBusyTimeError, presidentBusyTimeLabel } from "@/board/president-busy";
+import {
+  presidentBusyNameError,
+  presidentBusyTimeError,
+  presidentBusyTimeLabel,
+  type PresidentBusyInput,
+} from "@/board/president-busy";
 import type { MonitorPresidentBusy } from "@/board/snapshot";
 import s from "./board.module.css";
-
-/** A new 社長有事 from the 日展開 form; start and end are "" for 整天. */
-export type PresidentBusyDraft = { date: string; start: string; end: string; name: string };
 
 /**
  * Teacher-only 社長有事 actions. Each returns the reason it failed, or null when it worked.
  * Without them (an 已結束 課堂) the 日展開 only lists the 社長有事.
  */
 export type PresidentBusyActions = {
-  add: (draft: PresidentBusyDraft) => Promise<string | null>;
+  /** `input` has a null start and end for 整天, as the API takes it. */
+  add: (input: PresidentBusyInput) => Promise<string | null>;
   remove: (busy: MonitorPresidentBusy) => Promise<string | null>;
 };
+
+/** The call that runs now: no button works until it ends. */
+type Pending = "add" | "remove" | null;
 
 /** 「（已遮蔽）」: what the 日展開 shows for a name hidden by 遮蔽名稱. */
 export const HIDDEN_NAME_LABEL = "（已遮蔽）";
@@ -28,39 +34,41 @@ export const HIDDEN_NAME_LABEL = "（已遮蔽）";
  */
 export function PresidentBusyDay({
   date,
-  busy,
+  dayBusy,
   actions,
 }: {
   date: string;
   /** The 社長有事 of this day, in 社長行事曆 order */
-  busy: MonitorPresidentBusy[];
+  dayBusy: MonitorPresidentBusy[];
   actions?: PresidentBusyActions;
 }) {
   const id = useId();
+  // The time inputs give "" when empty; the form turns "" into null (整天) before it uses them.
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
   const [name, setName] = useState("");
   const [touched, setTouched] = useState(false);
-  const [sending, setSending] = useState<string | null>(null);
+  const [pending, setPending] = useState<Pending>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const timeError = presidentBusyTimeError(start, end);
+  const time = { start: start || null, end: end || null };
+  const timeError = presidentBusyTimeError(time.start, time.end);
   const nameError = presidentBusyNameError(name);
   const formError = timeError ?? nameError;
 
-  const remove = async (b: MonitorPresidentBusy) => {
+  const remove = async (busy: MonitorPresidentBusy) => {
     if (!actions) return;
-    setSending(b.id);
-    setError(await actions.remove(b));
-    setSending(null);
+    setPending("remove");
+    setError(await actions.remove(busy));
+    setPending(null);
   };
 
   const add = async () => {
     setTouched(true);
     if (!actions || formError) return;
-    setSending("add");
-    const failed = await actions.add({ date, start, end, name: name.trim() });
-    setSending(null);
+    setPending("add");
+    const failed = await actions.add({ date, ...time, name: name.trim() });
+    setPending(null);
     setError(failed);
     if (!failed) {
       setStart("");
@@ -73,11 +81,11 @@ export function PresidentBusyDay({
   return (
     <section className={`${s.card} ${s.busyDay}`} aria-label="社長有事">
       <h3>社長有事</h3>
-      {busy.length === 0 ? (
+      {dayBusy.length === 0 ? (
         <p className={s.muted}>這一天社長沒有事。</p>
       ) : (
         <ul className={s.busyList}>
-          {busy.map((b) => (
+          {dayBusy.map((b) => (
             <li key={b.id}>
               <span className={s.busyTime}>{presidentBusyTimeLabel(b)}</span>
               <span className={b.name === null ? s.muted : undefined}>{b.name ?? HIDDEN_NAME_LABEL}</span>
@@ -85,7 +93,7 @@ export function PresidentBusyDay({
                 <button
                   type="button"
                   className={s.busyDelete}
-                  disabled={sending !== null}
+                  disabled={pending !== null}
                   onClick={() => void remove(b)}
                   aria-label={`刪除 ${presidentBusyTimeLabel(b)} ${b.name ?? HIDDEN_NAME_LABEL}`}
                 >
@@ -145,7 +153,7 @@ export function PresidentBusyDay({
             </p>
           ) : null}
           <div>
-            <button type="submit" disabled={sending !== null} style={{ ...ui.buttonPrimary, padding: "6px 12px" }}>
+            <button type="submit" disabled={pending !== null} style={{ ...ui.buttonPrimary, padding: "6px 12px" }}>
               新增社長有事
             </button>
           </div>

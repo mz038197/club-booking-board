@@ -28,6 +28,9 @@ export class ApiError extends Error {
   }
 }
 
+/** A 400 INVALID_REQUEST error with the reason as its message. */
+export const invalidRequest = (message: string): ApiError => new ApiError(400, "INVALID_REQUEST", message);
+
 export function errorResponse(status: number, code: ErrorCode, message: string): Response {
   return Response.json({ code, message }, { status });
 }

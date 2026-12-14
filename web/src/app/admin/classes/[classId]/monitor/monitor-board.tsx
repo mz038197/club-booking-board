@@ -112,8 +112,7 @@ export function MonitorBoard({
   const busyPath = `/api/teacher/sessions/${sessionId}/president-busy`;
   /** 社長有事 add and delete (ADR 0009): each returns the server's reason when it fails. */
   const presidentBusyActions: PresidentBusyActions = {
-    add: ({ date, start, end, name }) =>
-      sendBusy(() => teacherApi("POST", busyPath, { date, start: start || null, end: end || null, name })),
+    add: (input) => sendBusy(() => teacherApi("POST", busyPath, input)),
     remove: (busy) => sendBusy(() => teacherApi("DELETE", `${busyPath}/${busy.id}`)),
   };
 

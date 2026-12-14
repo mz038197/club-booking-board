@@ -176,6 +176,8 @@ export async function copySession(
        SELECT $1, slot_id, name, $3 FROM slot_holds WHERE session_id = $2`,
       [row.id, source.id, input.now],
     );
+    // Keeps the source created_at (the 教師保留 copy uses `now`): the 社長行事曆 sorts ties by
+    // created_at, so the copy lists the 社長有事 in the same order as the source.
     await tx.query(
       `INSERT INTO president_busy (session_id, date, start_time, end_time, name, created_at)
        SELECT $1, date, start_time, end_time, name, created_at FROM president_busy WHERE session_id = $2`,

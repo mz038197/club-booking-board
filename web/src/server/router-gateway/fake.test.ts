@@ -34,7 +34,7 @@ describe("fake router gateway", () => {
   });
 
   it("lists a 課堂 in each of the three states for 班級 56, in start-time order", async () => {
-    const answer = await createFakeGateway({}).teacherClasses(FAKE_TEACHERS.teacher.userId, FAKE_SID);
+    const answer = await createFakeGateway({}).teacherClasses({ userId: FAKE_TEACHERS.teacher.userId, sid: FAKE_SID });
     expect(answer.ok && answer.classes[0].classSessions.map((s) => [s.id, s.status])).toEqual([
       [FAKE_ENDED_CLASS_SESSION_ID, "ended"],
       [FAKE_CLASS_SESSION_ID, "in_progress"],

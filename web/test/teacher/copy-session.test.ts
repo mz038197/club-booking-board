@@ -250,8 +250,8 @@ describe("「the previous 課堂」 goes by start time, not by 課堂 id (ADR 00
     const fake = createFakeGateway({});
     return {
       ...fake,
-      async teacherClasses(userId, sid) {
-        const answer = await fake.teacherClasses(userId, sid);
+      async teacherClasses(signIn) {
+        const answer = await fake.teacherClasses(signIn);
         if (!answer.ok) return answer;
         return {
           ...answer,

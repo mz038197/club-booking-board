@@ -11,7 +11,7 @@ import {
   type TeacherAccess,
 } from "./http/teacher-auth";
 import type { RouterGateway } from "./router-gateway";
-import { loginErrorPath, SESSION_ENDED_PATH } from "@/auth/login-paths";
+import { loginErrorPath, SIGNED_OUT_PATH } from "@/auth/login-paths";
 
 /**
  * For teacher pages (server components): the signed-in teacher's access, or a redirect
@@ -30,7 +30,7 @@ export async function requireTeacherPage(): Promise<TeacherAccess> {
     }
     throw error;
   }
-  if (!access) redirect(SESSION_ENDED_PATH);
+  if (!access) redirect(SIGNED_OUT_PATH);
   return access;
 }
 

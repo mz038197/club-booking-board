@@ -33,6 +33,9 @@ export type Teacher = {
   displayName: string;
 };
 
+/** One Router Sign-in of a user: the user id and the `sid` of the ID token (router ADR 0114). */
+export type RouterSignIn = { userId: number; sid: number };
+
 export type ClassRef = { id: number; name: string };
 
 /**
@@ -115,7 +118,7 @@ export interface RouterGateway {
    * The 進行中 班級 (with all their 課堂 and states) a user may manage, asked with our Service
    * Credential and the `sid` of the Router Sign-in (router ADR 0114); a pass is cached 60 s.
    */
-  teacherClasses(userId: number, sid: number): Promise<TeacherClasses>;
+  teacherClasses(signIn: RouterSignIn): Promise<TeacherClasses>;
   /** Whether a 課堂 is 進行中, and its state, asked with our Service Credential; cached 60 s. */
   classSessionStatus(classSessionId: number): Promise<ClassSessionStatus>;
 }
@@ -123,6 +126,19 @@ export interface RouterGateway {
 /** OAuth Client id of the teacher admin, registered in the router (router ADR 0094). */
 export const TEACHER_OAUTH_CLIENT_ID = "club-booking-admin";
 export const TEACHER_OAUTH_SCOPE = "openid teacher";
+
+/**
+ * The end-session URL at `endpoint` (the router's, or the fake router's) for the OAuth Client
+ * `clientId`: it sends the browser back to `postLogoutRedirectUri` (router ADR 0114).
+ */
+export function endSessionUrl(endpoint: URL, clientId: string, postLogoutRedirectUri: string): string {
+  const url = new URL(endpoint);
+  url.search = new URLSearchParams({
+    client_id: clientId,
+    post_logout_redirect_uri: postLogoutRedirectUri,
+  }).toString();
+  return url.toString();
+}
 
 export const KEY_PREFIX = "vcr_sk_";
 export const INVALID_NOTICE = "無效的 API 金鑰";

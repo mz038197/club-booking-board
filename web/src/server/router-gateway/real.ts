@@ -4,6 +4,7 @@ import { ttlCache } from "./ttl-cache";
 import {
   INVALID_NOTICE,
   KEY_PREFIX,
+  endSessionUrl,
   NOT_A_STUDENT_NOTICE,
   TEACHER_OAUTH_CLIENT_ID,
   TEACHER_OAUTH_SCOPE,
@@ -14,6 +15,7 @@ import {
   type ClassSessionStatus,
   type RefusalReason,
   type RouterGateway,
+  type RouterSignIn,
   type StudentKeyCheck,
   type TeacherClass,
   type TeacherClasses,
@@ -117,7 +119,7 @@ export function createRouterGateway(options: RouterGatewayOptions): RouterGatewa
     return readKeyCheck(outcome.text) ?? unavailable("unreadable answer");
   }
 
-  async function askClasses(userId: number, sid: number): Promise<TeacherClasses> {
+  async function askClasses({ userId, sid }: RouterSignIn): Promise<TeacherClasses> {
     const unavailable = (cause: string): TeacherClasses => {
       log(`[router-gateway] class lookup unavailable (${cause}) for user ${userId}`);
       return { ok: false, reason: "unavailable" };
@@ -156,8 +158,8 @@ export function createRouterGateway(options: RouterGatewayOptions): RouterGatewa
       return passes.get(digest, () => askKeyCheck(key), answered);
     },
 
-    teacherClasses(userId, sid) {
-      return classLookups.get(`${userId}:${sid}`, () => askClasses(userId, sid), answered);
+    teacherClasses(signIn) {
+      return classLookups.get(`${signIn.userId}:${signIn.sid}`, () => askClasses(signIn), answered);
     },
 
     classSessionStatus(classSessionId) {
@@ -180,12 +182,7 @@ export function createRouterGateway(options: RouterGatewayOptions): RouterGatewa
     },
 
     signOutUrl({ postLogoutRedirectUri }) {
-      const url = new URL(baseUrl + END_SESSION_PATH);
-      url.search = new URLSearchParams({
-        client_id: clientId,
-        post_logout_redirect_uri: postLogoutRedirectUri,
-      }).toString();
-      return url.toString();
+      return endSessionUrl(new URL(baseUrl + END_SESSION_PATH), clientId, postLogoutRedirectUri);
     },
 
     async completeTeacherLogin({ code, codeVerifier, redirectUri, nonce }) {

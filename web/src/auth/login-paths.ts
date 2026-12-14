@@ -20,7 +20,7 @@ export const LOGIN_REQUIRED_PATH = `${HOME_PATH}?notice=${LOGIN_REQUIRED}`;
  * Where a teacher page sends a teacher who is signed out or whom the router refused: it
  * clears the teacher cookie, then goes on to LOGIN_REQUIRED_PATH.
  */
-export const SESSION_ENDED_PATH = "/auth/session-ended";
+export const SIGNED_OUT_PATH = "/auth/signed-out";
 
 /** The 首頁 showing a login error. */
 export const loginErrorPath = (error: LoginError) => `${HOME_PATH}?error=${error}`;

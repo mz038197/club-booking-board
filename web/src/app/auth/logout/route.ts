@@ -1,6 +1,6 @@
 import { getDeps } from "@/server/deps";
 import { handle } from "@/server/http/errors";
-import { clearedTeacherSessionCookie, requireSameOrigin } from "@/server/http/teacher-auth";
+import { requireSameOrigin, signOutRedirect } from "@/server/http/teacher-auth";
 import { HOME_PATH } from "@/auth/login-paths";
 
 export const dynamic = "force-dynamic";
@@ -13,8 +13,5 @@ export const dynamic = "force-dynamic";
 export const POST = handle(async (req: Request) => {
   requireSameOrigin(req);
   const deps = await getDeps();
-  const to = deps.gateway.signOutUrl({ postLogoutRedirectUri: new URL(HOME_PATH, req.url).toString() });
-  const headers = new Headers({ location: to });
-  headers.append("set-cookie", clearedTeacherSessionCookie());
-  return new Response(null, { status: 303, headers });
+  return signOutRedirect(deps.gateway.signOutUrl({ postLogoutRedirectUri: new URL(HOME_PATH, req.url).toString() }));
 });

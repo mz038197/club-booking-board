@@ -7,7 +7,7 @@ import {
   TEACHER_COOKIE_PURPOSE,
   unseal,
 } from "@/server/http/teacher-auth";
-import { FAKE_TEACHERS, fakeApproveLogin } from "@/server/router-gateway/fake";
+import { FAKE_SID, FAKE_TEACHERS, fakeApproveLogin } from "@/server/router-gateway/fake";
 import { setupTestApp, type TestApp } from "../helpers/app";
 import { setCookies } from "../helpers/teacher";
 
@@ -190,7 +190,7 @@ describe("teacher login through the router", () => {
 });
 
 describe("the two teacher cookies cannot stand in for each other", () => {
-  const teacherClaims = () => ({ uid: 42, name: "林老師", sid: 9001, exp: Math.floor(app.deps.now().getTime() / 1000) + 60 });
+  const teacherClaims = () => ({ uid: 42, name: "林老師", sid: FAKE_SID, exp: Math.floor(app.deps.now().getTime() / 1000) + 60 });
 
   it("refuses a teacher-shaped value signed as a login cookie", () => {
     const value = seal(teacherClaims(), app.deps.sessionSecret, LOGIN_COOKIE_PURPOSE);
@@ -203,7 +203,7 @@ describe("the two teacher cookies cannot stand in for each other", () => {
 
     expect(readTeacherSession(value, app.deps.sessionSecret, app.deps.now())).toEqual({
       teacher: { userId: 42, displayName: "林老師" },
-      sid: 9001,
+      sid: FAKE_SID,
     });
   });
 

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import {
   INVALID_NOTICE,
   TEACHER_OAUTH_CLIENT_ID,
+  endSessionUrl,
   NOT_A_STUDENT_NOTICE,
   UNAVAILABLE_NOTICE,
   type TeacherClass,
@@ -150,6 +151,11 @@ export function isProduction(env: Env): boolean {
   return env.NODE_ENV === "production";
 }
 
+/** Whether this app serves the fake router's pages: only with ROUTER_GATEWAY=fake, never in production. */
+export function servesFakeRouter(env: Env): boolean {
+  return env.ROUTER_GATEWAY === "fake" && !isProduction(env);
+}
+
 /** Development gateway answering from FAKE_KEYS. Throws in production. */
 export function createFakeGateway(env: Env): RouterGateway {
   if (isProduction(env)) {
@@ -183,12 +189,8 @@ export function createFakeGateway(env: Env): RouterGateway {
     },
 
     signOutUrl({ postLogoutRedirectUri }) {
-      const url = new URL(FAKE_END_SESSION_PATH, postLogoutRedirectUri);
-      url.search = new URLSearchParams({
-        client_id: TEACHER_OAUTH_CLIENT_ID,
-        post_logout_redirect_uri: postLogoutRedirectUri,
-      }).toString();
-      return url.toString();
+      const endpoint = new URL(FAKE_END_SESSION_PATH, postLogoutRedirectUri);
+      return endSessionUrl(endpoint, TEACHER_OAUTH_CLIENT_ID, postLogoutRedirectUri);
     },
 
     async classSessionStatus(classSessionId) {
@@ -199,7 +201,7 @@ export function createFakeGateway(env: Env): RouterGateway {
       return { ok: true, status };
     },
 
-    async teacherClasses(userId, sid) {
+    async teacherClasses({ userId, sid }) {
       const teacher = findFakeTeacher(userId);
       // An unknown user (not a teacher) and an ended Router Sign-in are refused, as the router does.
       if (!teacher || sid === FAKE_SIGNED_OUT_SID) return { ok: false, reason: "refused" };

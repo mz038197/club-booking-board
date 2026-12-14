@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { FAKE_TEACHERS, fakeApproveLogin, isProduction } from "@/server/router-gateway/fake";
+import { FAKE_TEACHERS, fakeApproveLogin, servesFakeRouter } from "@/server/router-gateway/fake";
 import { ui } from "@/app/ui";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +13,7 @@ export default async function FakeAuthorizePage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  if (process.env.ROUTER_GATEWAY !== "fake" || isProduction(process.env)) notFound();
+  if (!servesFakeRouter(process.env)) notFound();
   const params = await searchParams;
   const redirectUri = params.redirect_uri;
   if (typeof redirectUri !== "string" || !URL.canParse(redirectUri)) notFound();

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { seal, TEACHER_COOKIE_PURPOSE } from "@/server/http/teacher-auth";
-import type { RouterGateway, TeacherClasses } from "@/server/router-gateway";
+import type { RouterGateway, RouterSignIn, TeacherClasses } from "@/server/router-gateway";
 import {
   createFakeGateway,
   FAKE_SID,
@@ -24,26 +24,28 @@ afterEach(async () => {
 });
 
 /** The fake gateway, except that Teacher Classes answers `answer` and records each question. */
-function routerAnswering(answer?: TeacherClasses) {
+function fakeTeacherClasses(answer?: TeacherClasses) {
   const fake = createFakeGateway({});
-  const asked: { userId: number; sid: number }[] = [];
+  const asked: RouterSignIn[] = [];
   const gateway: RouterGateway = {
     ...fake,
-    async teacherClasses(userId, sid) {
-      asked.push({ userId, sid });
-      return answer ?? fake.teacherClasses(userId, sid);
+    async teacherClasses(signIn) {
+      asked.push(signIn);
+      return answer ?? fake.teacherClasses(signIn);
     },
   };
   return { gateway, asked };
 }
 
-async function signInThroughTheRouter(): Promise<Record<string, string>> {
+/** Signs in through the fake router: the teacher cookie it sets, and its full Set-Cookie line. */
+async function signInThroughTheRouter(): Promise<{ cookies: Record<string, string>; line: string }> {
   const start = await app.request("GET", "/auth/login");
   const loginCookie = { cbb_teacher_login: setCookies(start).cbb_teacher_login.value };
   const callback = new URL(fakeApproveLogin(start.headers.get("location")!, FAKE_TEACHERS.teacher.userId));
   const res = await app.request("GET", callback.pathname + callback.search, { cookies: loginCookie });
   expect(new URL(res.headers.get("location")!).pathname).toBe("/admin");
-  return { cbb_teacher: setCookies(res).cbb_teacher.value };
+  const { value, line } = setCookies(res).cbb_teacher;
+  return { cookies: { cbb_teacher: value }, line };
 }
 
 function expectSignedOut(res: Response) {
@@ -55,29 +57,22 @@ function expectSignedOut(res: Response) {
 
 describe("the teacher cookie follows the Router Sign-in", () => {
   it("asks Teacher Classes with the sid of the ID token that signed the teacher in", async () => {
-    const router = routerAnswering();
+    const router = fakeTeacherClasses();
     app = await setupTestApp({ gateway: router.gateway });
 
-    const cookies = await signInThroughTheRouter();
+    const { cookies } = await signInThroughTheRouter();
     const res = await app.request("GET", "/api/teacher/me", { cookies });
 
     expect(res.status).toBe(200);
     expect(router.asked).toEqual([{ userId: FAKE_TEACHERS.teacher.userId, sid: FAKE_SID }]);
   });
 
-  it("closes with the browser: the cookie has no Max-Age", async () => {
+  it("closes with the browser: the cookie has no Expires either (no Max-Age: see login.test.ts)", async () => {
     app = await setupTestApp();
 
-    const start = await app.request("GET", "/auth/login");
-    const callback = new URL(fakeApproveLogin(start.headers.get("location")!, FAKE_TEACHERS.teacher.userId));
-    const res = await app.request("GET", callback.pathname + callback.search, {
-      cookies: { cbb_teacher_login: setCookies(start).cbb_teacher_login.value },
-    });
+    const { line } = await signInThroughTheRouter();
 
-    const line = setCookies(res).cbb_teacher.line;
-    expect(line).not.toMatch(/Max-Age/i);
     expect(line).not.toMatch(/Expires/i);
-    expect(line).toMatch(/HttpOnly/i);
   });
 
   it("signs the teacher out when the router says the Router Sign-in has ended (signed_out)", async () => {
@@ -91,7 +86,7 @@ describe("the teacher cookie follows the Router Sign-in", () => {
   });
 
   it("signs the teacher out on any other refusal, such as no longer a teacher", async () => {
-    app = await setupTestApp({ gateway: routerAnswering({ ok: false, reason: "refused" }).gateway });
+    app = await setupTestApp({ gateway: fakeTeacherClasses({ ok: false, reason: "refused" }).gateway });
 
     const res = await app.request("GET", "/api/teacher/classes/56", {
       cookies: teacherCookie(app, FAKE_TEACHERS.teacher),
@@ -101,7 +96,7 @@ describe("the teacher cookie follows the Router Sign-in", () => {
   });
 
   it("keeps the cookie and answers 503 when the router cannot answer", async () => {
-    app = await setupTestApp({ gateway: routerAnswering({ ok: false, reason: "unavailable" }).gateway });
+    app = await setupTestApp({ gateway: fakeTeacherClasses({ ok: false, reason: "unavailable" }).gateway });
 
     const res = await app.request("GET", "/api/teacher/me", {
       cookies: teacherCookie(app, FAKE_TEACHERS.teacher),
@@ -113,7 +108,7 @@ describe("the teacher cookie follows the Router Sign-in", () => {
   });
 
   it("treats a cookie from before the change (no sid) as signed out, without asking the router", async () => {
-    const router = routerAnswering();
+    const router = fakeTeacherClasses();
     app = await setupTestApp({ gateway: router.gateway });
     const exp = Math.floor(app.deps.now().getTime() / 1000) + 60 * 60;
     const oldCookie = seal({ uid: 42, name: "林老師", exp }, app.deps.sessionSecret, TEACHER_COOKIE_PURPOSE);
@@ -127,7 +122,7 @@ describe("the teacher cookie follows the Router Sign-in", () => {
   it("the page path for an ended sign-in clears the cookie and shows 「請先登入」 on the 首頁", async () => {
     app = await setupTestApp();
 
-    const res = await app.request("GET", "/auth/session-ended", {
+    const res = await app.request("GET", "/auth/signed-out", {
       cookies: teacherCookie(app, FAKE_TEACHERS.teacher, { sid: FAKE_SIGNED_OUT_SID }),
     });
 

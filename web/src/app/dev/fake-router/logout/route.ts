@@ -1,4 +1,4 @@
-import { isProduction } from "@/server/router-gateway/fake";
+import { servesFakeRouter } from "@/server/router-gateway/fake";
 
 export const dynamic = "force-dynamic";
 
@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
  * this app. Never served in production or with the real gateway.
  */
 export async function GET(req: Request): Promise<Response> {
-  if (process.env.ROUTER_GATEWAY !== "fake" || isProduction(process.env)) {
+  if (!servesFakeRouter(process.env)) {
     return new Response("Not Found", { status: 404 });
   }
   const back = new URL(req.url).searchParams.get("post_logout_redirect_uri");

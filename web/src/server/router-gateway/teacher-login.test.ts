@@ -160,7 +160,7 @@ describe("router gateway completeTeacherLogin", () => {
 
     const result = await gatewayFor(router.fetchFn).completeTeacherLogin(finish);
 
-    expect(result).toEqual({ ok: true, teacher: { userId: 42, displayName: "林老師" }, sid: 9001 });
+    expect(result).toEqual({ ok: true, teacher: { userId: 42, displayName: "林老師" }, sid: teacherClaims.sid });
     const tokenCall = router.calls.find((c) => c.url === `${ROUTER}/oauth/token`)!;
     expect(tokenCall.init.method).toBe("POST");
     expect(Object.fromEntries(new URLSearchParams(String(tokenCall.init.body)))).toEqual({
@@ -193,7 +193,7 @@ describe("router gateway completeTeacherLogin", () => {
     ["without nonce", idToken({ ...goodClaims, nonce: undefined })],
     ["with the nonce of another login", idToken({ ...goodClaims, nonce: "n-other-login" })],
     ["without sid", idToken({ ...goodClaims, sid: undefined })],
-    ["with a sid that is not an integer", idToken({ ...goodClaims, sid: "9001" })],
+    ["with a sid that is not an integer", idToken({ ...goodClaims, sid: String(teacherClaims.sid) })],
   ])("refuses an ID token %s", async (_, token) => {
     const result = await gatewayFor(oidcRouter(tokenWith(token)).fetchFn).completeTeacherLogin(finish);
     expect(result).toEqual({ ok: false, reason: "invalid" });

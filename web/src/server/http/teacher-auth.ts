@@ -4,6 +4,7 @@ import type { ClassSessionRef, RouterGateway, Teacher, TeacherClass } from "../r
 import { CLASS_SESSION_ENDED_NOTICE } from "@/client/api-answer";
 import { publicBaseUrl } from "../public-urls";
 import { ApiError } from "./errors";
+import { redirect } from "./redirect";
 import { ROUTER_UNAVAILABLE_NOTICE } from "./student-auth";
 
 /**
@@ -12,7 +13,7 @@ import { ROUTER_UNAVAILABLE_NOTICE } from "./student-auth";
  * sets the real limit, through Teacher Classes; `exp` only bounds a cookie while the router is down.
  */
 export const TEACHER_COOKIE = "cbb_teacher";
-const TEACHER_SESSION_LIMIT_SECONDS = 12 * 60 * 60;
+const TEACHER_COOKIE_LIMIT_SECONDS = 12 * 60 * 60;
 
 export const LOGIN_REQUIRED_NOTICE = "請先登入教師後台";
 export const WRONG_ORIGIN_NOTICE = "請從本站的教師後台操作";
@@ -69,11 +70,11 @@ export function unseal(
 }
 
 /** A signed-in teacher and the Router Sign-in (`sid` of the ID token) that signed them in (router ADR 0114). */
-export type TeacherSession = { teacher: Teacher; sid: number };
+export type TeacherSignIn = { teacher: Teacher; sid: number };
 
 /** The session cookie value for a teacher who just signed in at `issuedAt`. */
-export function signTeacherSession({ teacher, sid }: TeacherSession, secret: string, issuedAt: Date): string {
-  const exp = Math.floor(issuedAt.getTime() / 1000) + TEACHER_SESSION_LIMIT_SECONDS;
+export function signTeacherSession({ teacher, sid }: TeacherSignIn, secret: string, issuedAt: Date): string {
+  const exp = Math.floor(issuedAt.getTime() / 1000) + TEACHER_COOKIE_LIMIT_SECONDS;
   return seal({ uid: teacher.userId, name: teacher.displayName, sid, exp }, secret, TEACHER_COOKIE_PURPOSE);
 }
 
@@ -81,7 +82,7 @@ export function signTeacherSession({ teacher, sid }: TeacherSession, secret: str
  * The signed-in teacher and their Router Sign-in, or `null` when the cookie is missing, forged
  * or expired. A cookie with no `sid` (made before router ADR 0114) counts as signed out.
  */
-export function readTeacherSession(value: string | undefined, secret: string, now: Date): TeacherSession | null {
+export function readTeacherSession(value: string | undefined, secret: string, now: Date): TeacherSignIn | null {
   const claims = unseal(value, secret, TEACHER_COOKIE_PURPOSE);
   if (!claims) return null;
   const { uid, name, sid, exp } = claims;
@@ -101,12 +102,17 @@ export function cookieLine(name: string, value: string, { maxAge, path = "/" }: 
 }
 
 /** The teacher cookie after a sign-in: no Max-Age, so it closes with the browser (ADR 0003). */
-export function teacherSessionCookie(session: TeacherSession, deps: Deps): string {
-  return cookieLine(TEACHER_COOKIE, signTeacherSession(session, deps.sessionSecret, deps.now()), {});
+export function teacherSessionCookie(signIn: TeacherSignIn, deps: Deps): string {
+  return cookieLine(TEACHER_COOKIE, signTeacherSession(signIn, deps.sessionSecret, deps.now()), {});
 }
 
 export function clearedTeacherSessionCookie(): string {
   return cookieLine(TEACHER_COOKIE, "", { maxAge: 0 });
+}
+
+/** Signs the teacher out here: clears the teacher cookie and sends the browser to `to` with a 303. */
+export function signOutRedirect(to: URL | string): Response {
+  return redirect(to, [clearedTeacherSessionCookie()], 303);
 }
 
 export function readCookie(req: Request, name: string): string | undefined {
@@ -125,14 +131,14 @@ export function readCookie(req: Request, name: string): string | undefined {
  * answer; the cookie stays. Pages use this with `cookies()`; route handlers use `requireTeacher`.
  */
 export async function teacherAccess(cookieValue: string | undefined, deps: Deps): Promise<TeacherAccess | null> {
-  const session = readTeacherSession(cookieValue, deps.sessionSecret, deps.now());
-  if (!session) return null;
-  const lookup = await deps.gateway.teacherClasses(session.teacher.userId, session.sid);
+  const signIn = readTeacherSession(cookieValue, deps.sessionSecret, deps.now());
+  if (!signIn) return null;
+  const lookup = await deps.gateway.teacherClasses({ userId: signIn.teacher.userId, sid: signIn.sid });
   if (!lookup.ok && lookup.reason === "unavailable") {
     throw new ApiError(503, "ROUTER_UNAVAILABLE", ROUTER_UNAVAILABLE_NOTICE);
   }
   if (!lookup.ok) return null;
-  return { teacher: session.teacher, isAdmin: lookup.isAdmin, classes: lookup.classes };
+  return { teacher: signIn.teacher, isAdmin: lookup.isAdmin, classes: lookup.classes };
 }
 
 /**

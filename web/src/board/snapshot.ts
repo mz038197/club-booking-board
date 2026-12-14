@@ -1,3 +1,4 @@
+import type { PresidentBusy } from "./president-busy";
 import type { BoardSlot } from "./types";
 
 /**
@@ -13,6 +14,8 @@ export type BoardSnapshot = {
   roster?: MonitorRosterEntry[];
   /** API 呼叫紀錄, newest first; omitted by sources that do not show it */
   calls?: MonitorCall[];
+  /** 社長行事曆 of the 堂課; omitted by sources that do not show it */
+  president_busy?: MonitorPresidentBusy[];
 };
 
 export type MonitorRosterEntry = {
@@ -46,4 +49,11 @@ export type MonitorSnapshot = BoardSnapshot & {
   settings: { mask_names: boolean; auto_follow: boolean };
   roster: MonitorRosterEntry[];
   calls: MonitorCall[];
+  president_busy: MonitorPresidentBusy[];
 };
+
+/**
+ * A 社長有事 on the 投影監看頁: the fields of the student API, but `name` is null
+ * when 遮蔽名稱 is on, so the demo answer never reaches the projector.
+ */
+export type MonitorPresidentBusy = Omit<PresidentBusy, "name"> & { name: string | null };

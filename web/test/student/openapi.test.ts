@@ -193,6 +193,25 @@ describe("GET /api/v1/openapi.json — 學生專用 OpenAPI", () => {
     expect(JSON.stringify(doc.components.schemas.PresidentBusy)).toContain("整天");
   });
 
+  it("describes the optional from and to of getPresidentCalendar, and its 400 INVALID_REQUEST", async () => {
+    const op = (await fetchDoc()).paths["/president-calendar"].get;
+    const params = (op.parameters ?? []) as { name: string; in: string; required?: boolean; schema: Json }[];
+
+    expect(params.map((p) => [p.name, p.in, p.required ?? false])).toEqual([
+      ["from", "query", false],
+      ["to", "query", false],
+    ]);
+    for (const p of op.parameters ?? []) {
+      expect(p.description).toContain("YYYY-MM-DD");
+      expect(p.description).toContain("包含");
+    }
+    for (const p of params) expect(p.schema).toMatchObject({ type: "string", format: "date" });
+    const bad = JSON.stringify(op.responses["400"]);
+    expect(bad).toContain("INVALID_REQUEST");
+    expect(bad).toContain("不存在");
+    expect(bad).toMatch(/from.*晚於.*to/);
+  });
+
   it("declares Bearer auth for every operation", async () => {
     const doc = await fetchDoc();
 

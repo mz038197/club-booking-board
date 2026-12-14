@@ -128,7 +128,7 @@
 .mdayEmpty {
   color: var(--muted-fg);
 }
-/* .mday.mdaySel outranks `.root button { color: inherit }`; a bare .mdaySel lost to it,
+/* .mday.mdaySel outranks `.root button { color: inherit }`. A bare .mdaySel lost to it,
    so the selected day showed dark text on the dark fill. */
 .mday.mdaySel,
 .mday.mdaySel:hover {

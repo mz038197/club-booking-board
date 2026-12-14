@@ -125,11 +125,14 @@
 .mday:hover {
   background: var(--muted);
 }
-.mdayEmpty {
+/* .mday.mdayEmpty outranks `.root button { color: inherit }`, as .mday.mdaySel does below.
+   A bare .mdayEmpty lost to it, so a day with no 可借格 was not gray. */
+.mday.mdayEmpty {
   color: var(--muted-fg);
 }
 /* .mday.mdaySel outranks `.root button { color: inherit }`. A bare .mdaySel lost to it,
-   so the selected day showed dark text on the dark fill. */
+   so the selected day showed dark text on the dark fill. It ranks the same as
+   .mday.mdayEmpty and comes after it, so a selected empty day keeps the selected colors. */
 .mday.mdaySel,
 .mday.mdaySel:hover {
   background: var(--primary);

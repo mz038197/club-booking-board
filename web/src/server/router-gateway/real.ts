@@ -162,7 +162,7 @@ export function createRouterGateway(options: RouterGatewayOptions): RouterGatewa
       return statuses.get(classSessionId, () => askStatus(classSessionId), answered);
     },
 
-    teacherLoginUrl({ redirectUri, state, codeChallenge }) {
+    teacherLoginUrl({ redirectUri, state, codeChallenge, nonce }) {
       const url = new URL(baseUrl + AUTHORIZE_PATH);
       url.search = new URLSearchParams({
         response_type: "code",
@@ -172,11 +172,12 @@ export function createRouterGateway(options: RouterGatewayOptions): RouterGatewa
         state,
         code_challenge: codeChallenge,
         code_challenge_method: "S256",
+        nonce,
       }).toString();
       return url.toString();
     },
 
-    async completeTeacherLogin({ code, codeVerifier, redirectUri }) {
+    async completeTeacherLogin({ code, codeVerifier, redirectUri, nonce }) {
       const unavailable = (cause: string): TeacherLogin => {
         log(`[router-gateway] teacher login unavailable (${cause})`);
         return { ok: false, reason: "unavailable" };
@@ -192,6 +193,8 @@ export function createRouterGateway(options: RouterGatewayOptions): RouterGatewa
       if (typeof issuer !== "string" || typeof tokenEndpoint !== "string" || typeof jwksUri !== "string") {
         return unavailable("discovery: unreadable answer");
       }
+      // The configured router URL is the expected issuer, not discovery (router ADR 0110).
+      if (issuer !== baseUrl) return refused("discovery issuer is not ROUTER_URL");
 
       const token = await exchange(tokenEndpoint, {
         method: "POST",
@@ -217,12 +220,15 @@ export function createRouterGateway(options: RouterGatewayOptions): RouterGatewa
       if (!Array.isArray(jwks.keys)) return unavailable("jwks: unreadable answer");
 
       const claims = verifyIdToken(idToken, {
-        issuer,
+        issuer: baseUrl,
         audience: clientId,
         now: now(),
         keys: jwks.keys as JsonWebKey[],
       });
       if (!claims) return refused("ID token signature or claims");
+      // The nonce of this login must be in the token (router ADR 0110). Never log it.
+      if (typeof claims.nonce !== "string") return refused("ID token has no nonce");
+      if (claims.nonce !== nonce) return refused("ID token nonce is not the nonce of this login");
       const sub = claims.sub;
       if (typeof sub !== "string" || !/^\d+$/.test(sub)) return refused("ID token sub");
       const userId = Number(sub);

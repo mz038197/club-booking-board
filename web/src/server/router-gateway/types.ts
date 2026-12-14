@@ -82,19 +82,23 @@ export type TeacherLoginStart = {
   state: string;
   /** PKCE S256 challenge of the verifier kept in the login cookie. */
   codeChallenge: string;
+  /** New for each login; kept in the login cookie, then checked in the ID token (router ADR 0110). */
+  nonce: string;
 };
 
 export type TeacherLoginFinish = {
   code: string;
   codeVerifier: string;
   redirectUri: string;
+  /** The nonce kept in the login cookie; the ID token's `nonce` must equal it. Never logged. */
+  nonce: string;
 };
 
 export interface RouterGateway {
   checkStudentKey(key: string | null): Promise<StudentKeyCheck>;
   /** Where to send the browser for 「用 Google 登入」 (router `/oauth/authorize`). */
   teacherLoginUrl(start: TeacherLoginStart): string;
-  /** Exchanges the authorization code for an ID token and verifies its signature and audience. */
+  /** Exchanges the authorization code for an ID token and verifies it, its nonce included (router ADR 0110). */
   completeTeacherLogin(finish: TeacherLoginFinish): Promise<TeacherLogin>;
   /** The 進行中 班級 (with all their 課堂 and states) a user may manage, asked with our Service Credential; cached 60 s. */
   teacherClasses(userId: number): Promise<TeacherClasses>;

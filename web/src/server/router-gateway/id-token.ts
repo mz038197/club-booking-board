@@ -18,8 +18,11 @@ export type IdTokenCheck = {
 };
 
 /**
- * Verifies an OpenID Connect ID token's signature (RS256/ES256 against the
- * router's JWKS) and its `iss`, `aud`, `exp`. Returns the claims, or `null`.
+ * Verifies an OpenID Connect ID token as the router contract
+ * docs/contracts/id-token/README.md says (router ADR 0110): the header has a
+ * `kid`, the JWKS key with that `kid` has the header's `alg` (RS256/ES256),
+ * the signature is valid, and `iss`, `aud`, `iat`, `exp` hold. Returns the
+ * claims, or `null`.
  */
 export function verifyIdToken(token: string, check: IdTokenCheck): Record<string, unknown> | null {
   const parts = token.split(".");
@@ -31,9 +34,9 @@ export function verifyIdToken(token: string, check: IdTokenCheck): Record<string
 
   const alg = typeof header.alg === "string" ? ALGORITHMS[header.alg] : undefined;
   if (!alg) return null;
-  const candidates = check.keys.filter(
-    (k) => (header.kid === undefined || k.kid === header.kid) && (k.alg === undefined || k.alg === header.alg),
-  );
+  if (typeof header.kid !== "string") return null;
+  // The key is the JWKS key with the header's kid, and its alg must equal the header alg.
+  const candidates = check.keys.filter((k) => k.kid === header.kid && k.alg === header.alg);
   const signed = Buffer.from(`${headerPart}.${payloadPart}`);
   const signature = Buffer.from(signaturePart, "base64url");
   const valid = candidates.some((jwk) => {
@@ -53,7 +56,7 @@ export function verifyIdToken(token: string, check: IdTokenCheck): Record<string
   if (Array.isArray(aud) && aud.length > 1 && claims.azp !== check.audience) return null;
   const nowS = check.now / 1000;
   if (typeof claims.exp !== "number" || claims.exp + LEEWAY_S <= nowS) return null;
-  if (typeof claims.iat === "number" && claims.iat - LEEWAY_S > nowS) return null;
+  if (typeof claims.iat !== "number" || claims.iat - LEEWAY_S > nowS) return null;
   return claims;
 }
 

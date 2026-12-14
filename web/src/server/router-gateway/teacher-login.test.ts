@@ -220,8 +220,8 @@ describe("router gateway completeTeacherLogin", () => {
   });
 
   it("refuses when the discovery issuer is not the configured router URL", async () => {
-    const token = idToken({ ...goodClaims, iss: "https://evil.test" });
-    const router = oidcRouter(tokenWith(token), { issuer: "https://evil.test" });
+    // The token itself is good: only the discovery answer names another issuer.
+    const router = oidcRouter(tokenWith(idToken(goodClaims)), { issuer: "https://evil.test" });
     expect(await gatewayFor(router.fetchFn).completeTeacherLogin(finish)).toEqual({
       ok: false,
       reason: "invalid",

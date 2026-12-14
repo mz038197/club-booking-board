@@ -14,7 +14,7 @@
 
 - **cookie 存 `sid`**：教師 cookie 存 ID token 的 `sid`，放在使用者 id 旁邊。ID token 沒有 `sid` 時，登入失敗。沒有 `sid` 的舊 cookie 當作登出，教師再登入一次。
 - **Teacher Classes 帶 `sid`**：每次查班級都帶 `sid`。60 秒快取只存通過的答案，快取以使用者 id 和 `sid` 分開。
-- **拒絕就登出**：router 的任何拒絕（`signed_out`、不是教師或管理員）都清掉教師 cookie。介面回 401；後台頁面經 `/auth/session-ended` 清 cookie，再回首頁顯示「請先登入」。router 中斷時保留 cookie，照舊回 503。
+- **拒絕就登出**：router 的任何拒絕（`signed_out`、不是教師或管理員）都清掉教師 cookie。介面回 401；後台頁面經 `/auth/signed-out` 清 cookie，再回首頁顯示「請先登入」。router 中斷時保留 cookie，照舊回 503。
 - **關瀏覽器就失效**：教師 cookie 沒有 `Max-Age`。真正的期限由 Router Sign-in 決定（2 小時）。cookie 裡簽章的 12 小時上限保留，只在 router 中斷時限制 cookie 的使用。
 - **登出到 router**：`POST /auth/logout` 照舊檢查 Origin，清掉教師 cookie，再用 303 導到 router 的 end-session endpoint（`/oauth/logout`），帶 `client_id` 和本系統首頁作為 `post_logout_redirect_uri`。router 結束 Router Sign-in，再導到 Google 登出，不回本系統。
 

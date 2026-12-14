@@ -58,10 +58,13 @@ export type TeacherClass = ClassRef & { classSessions: ClassSessionRef[] };
 /**
  * Which 班級 a user may manage: only the 進行中 ones (router ADR 0101, 0103), each with
  * all its 課堂 and their state (router ADR 0104). An admin gets every 進行中 班級.
+ * `refused`: the router refused: the user is not a teacher or admin, or the Router Sign-in
+ * ended (`signed_out`, router ADR 0114). The teacher is then signed out.
+ * `unavailable`: the router could not answer.
  */
 export type TeacherClasses =
   | { ok: true; isAdmin: boolean; classes: TeacherClass[] }
-  | { ok: false; reason: "unavailable" };
+  | { ok: false; reason: "refused" | "unavailable" };
 
 /**
  * The state of one 課堂 (router Class Session Status, router ADR 0102, 0104). It is 進行中
@@ -71,9 +74,12 @@ export type ClassSessionStatus =
   | { ok: true; status: ClassSessionState }
   | { ok: false; reason: "unavailable" };
 
-/** `invalid`: the code, PKCE verifier or ID token was not accepted. */
+/**
+ * `sid`: the id of the Router Sign-in that made the ID token (router ADR 0114).
+ * `invalid`: the code, PKCE verifier or ID token was not accepted.
+ */
 export type TeacherLogin =
-  | { ok: true; teacher: Teacher }
+  | { ok: true; teacher: Teacher; sid: number }
   | { ok: false; reason: "invalid" | "unavailable" };
 
 export type TeacherLoginStart = {
@@ -98,10 +104,18 @@ export interface RouterGateway {
   checkStudentKey(key: string | null): Promise<StudentKeyCheck>;
   /** Where to send the browser for 「用 Google 登入」 (router `/oauth/authorize`). */
   teacherLoginUrl(start: TeacherLoginStart): string;
+  /**
+   * Where 登出 sends the browser: the router's end-session endpoint (router ADR 0114), which
+   * ends the Router Sign-in and signs the browser out of Google. It does not come back here.
+   */
+  signOutUrl(end: { postLogoutRedirectUri: string }): string;
   /** Exchanges the authorization code for an ID token and verifies it, its nonce included (router ADR 0110). */
   completeTeacherLogin(finish: TeacherLoginFinish): Promise<TeacherLogin>;
-  /** The 進行中 班級 (with all their 課堂 and states) a user may manage, asked with our Service Credential; cached 60 s. */
-  teacherClasses(userId: number): Promise<TeacherClasses>;
+  /**
+   * The 進行中 班級 (with all their 課堂 and states) a user may manage, asked with our Service
+   * Credential and the `sid` of the Router Sign-in (router ADR 0114); a pass is cached 60 s.
+   */
+  teacherClasses(userId: number, sid: number): Promise<TeacherClasses>;
   /** Whether a 課堂 is 進行中, and its state, asked with our Service Credential; cached 60 s. */
   classSessionStatus(classSessionId: number): Promise<ClassSessionStatus>;
 }

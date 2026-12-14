@@ -26,6 +26,8 @@ const TEACHER_CLASSES_PATH = "/internal/teacher-classes";
 /** See test/fixtures/router/class-session-status/README.md. */
 const CLASS_SESSION_STATUS_PATH = "/internal/class-session-status";
 const AUTHORIZE_PATH = "/oauth/authorize";
+/** The router's `end_session_endpoint`; see test/fixtures/router/discovery/README.md. */
+const END_SESSION_PATH = "/oauth/logout";
 const DISCOVERY_PATH = "/.well-known/openid-configuration";
 /** Each router answer (Key Check pass, class lookup, Class Session Status) is cached 60 s. */
 const CACHE_MS = 60_000;
@@ -63,8 +65,8 @@ export function createRouterGateway(options: RouterGatewayOptions): RouterGatewa
   const answered = (answer: { ok: boolean }) => answer.ok;
   // SHA-256 of the key -> accepted student. Never the key itself.
   const passes = ttlCache<string, StudentKeyCheck>(CACHE_MS, now);
-  // user id -> answered class lookup.
-  const classLookups = ttlCache<number, TeacherClasses>(CACHE_MS, now);
+  // "user id:sid" -> answered class lookup. One Router Sign-in never passes on another's answer.
+  const classLookups = ttlCache<string, TeacherClasses>(CACHE_MS, now);
   // 課堂 id -> answered status.
   const statuses = ttlCache<number, ClassSessionStatus>(CACHE_MS, now);
 
@@ -115,12 +117,12 @@ export function createRouterGateway(options: RouterGatewayOptions): RouterGatewa
     return readKeyCheck(outcome.text) ?? unavailable("unreadable answer");
   }
 
-  async function askClasses(userId: number): Promise<TeacherClasses> {
+  async function askClasses(userId: number, sid: number): Promise<TeacherClasses> {
     const unavailable = (cause: string): TeacherClasses => {
       log(`[router-gateway] class lookup unavailable (${cause}) for user ${userId}`);
       return { ok: false, reason: "unavailable" };
     };
-    const outcome = await postService(TEACHER_CLASSES_PATH, { user_id: userId });
+    const outcome = await postService(TEACHER_CLASSES_PATH, { user_id: userId, sid });
     if ("failure" in outcome) return unavailable(outcome.failure);
     if (outcome.status !== 200) return unavailable(`HTTP ${outcome.status}`);
     return readClasses(outcome.text) ?? unavailable("unreadable answer");
@@ -154,8 +156,8 @@ export function createRouterGateway(options: RouterGatewayOptions): RouterGatewa
       return passes.get(digest, () => askKeyCheck(key), answered);
     },
 
-    teacherClasses(userId) {
-      return classLookups.get(userId, () => askClasses(userId), answered);
+    teacherClasses(userId, sid) {
+      return classLookups.get(`${userId}:${sid}`, () => askClasses(userId, sid), answered);
     },
 
     classSessionStatus(classSessionId) {
@@ -173,6 +175,15 @@ export function createRouterGateway(options: RouterGatewayOptions): RouterGatewa
         code_challenge: codeChallenge,
         code_challenge_method: "S256",
         nonce,
+      }).toString();
+      return url.toString();
+    },
+
+    signOutUrl({ postLogoutRedirectUri }) {
+      const url = new URL(baseUrl + END_SESSION_PATH);
+      url.search = new URLSearchParams({
+        client_id: clientId,
+        post_logout_redirect_uri: postLogoutRedirectUri,
       }).toString();
       return url.toString();
     },
@@ -231,10 +242,13 @@ export function createRouterGateway(options: RouterGatewayOptions): RouterGatewa
       if (claims.nonce !== nonce) return refused("ID token nonce is not the nonce of this login");
       const sub = claims.sub;
       if (typeof sub !== "string" || !/^\d+$/.test(sub)) return refused("ID token sub");
+      // The Router Sign-in that made the token (router ADR 0114); Teacher Classes asks with it.
+      const sid = claims.sid;
+      if (!isInt(sid)) return refused("ID token sid");
       const userId = Number(sub);
       const displayName =
         typeof claims.name === "string" && claims.name.trim() !== "" ? claims.name : `教師 ${userId}`;
-      return { ok: true, teacher: { userId, displayName } };
+      return { ok: true, teacher: { userId, displayName }, sid };
     },
   };
 }
@@ -279,11 +293,14 @@ function readKeyCheck(text: string): StudentKeyCheck | null {
   return { ok: true, student: { studentId, classId, classSessionId, displayName } };
 }
 
-/** Parses a class lookup 200 body; a refusal means no 班級. `null` when unreadable. */
+/**
+ * Parses a class lookup 200 body. Every refusal (`not_a_teacher`, `signed_out` of router
+ * ADR 0114, or another reason) is `refused`. `null` when unreadable.
+ */
 function readClasses(text: string): TeacherClasses | null {
   const b = parseObject(text);
   if (!b) return null;
-  if (b.accepted === false) return { ok: true, isAdmin: false, classes: [] };
+  if (b.accepted === false) return { ok: false, reason: "refused" };
   if (typeof b.is_admin !== "boolean" || !Array.isArray(b.classes)) return null;
   const classes: TeacherClass[] = [];
   for (const c of b.classes as unknown[]) {

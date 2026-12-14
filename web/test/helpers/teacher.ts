@@ -1,17 +1,19 @@
 import { TEACHER_COOKIE, signTeacherSession } from "@/server/http/teacher-auth";
 import type { Teacher } from "@/server/router-gateway";
+import { FAKE_SID } from "@/server/router-gateway/fake";
 import type { TestApp } from "./app";
 
 /**
  * A valid teacher session cookie for `app.request(..., { cookies })`, as the
- * login callback would set it. `issuedAt` defaults to the app clock.
+ * login callback would set it. `sid` (the Router Sign-in) defaults to FAKE_SID;
+ * `issuedAt` defaults to the app clock.
  */
 export function teacherCookie(
   app: TestApp,
   teacher: Teacher,
-  issuedAt: Date = app.deps.now(),
+  { sid = FAKE_SID, issuedAt = app.deps.now() }: { sid?: number; issuedAt?: Date } = {},
 ): Record<string, string> {
-  return { [TEACHER_COOKIE]: signTeacherSession(teacher, app.deps.sessionSecret, issuedAt) };
+  return { [TEACHER_COOKIE]: signTeacherSession({ teacher, sid }, app.deps.sessionSecret, issuedAt) };
 }
 
 /** The `name=value` pairs a response sets, plus each cookie's full Set-Cookie line. */

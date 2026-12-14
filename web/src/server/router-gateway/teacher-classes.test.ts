@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import accepted from "../../../test/fixtures/router/teacher-classes/accepted.json";
 import refused from "../../../test/fixtures/router/teacher-classes/refused.json";
+import signedOut from "../../../test/fixtures/router/teacher-classes/signed-out.json";
 import { createRouterGateway } from "./real";
 
 type Call = { url: string; init: RequestInit };
@@ -28,6 +29,7 @@ function makeGateway(fetchFn: typeof fetch, opts: { now?: () => number; timeoutM
   });
 }
 
+const SID = 9001;
 const AT = "2026-12-07T01:00:00+00:00";
 
 describe("router gateway teacherClasses", () => {
@@ -35,7 +37,7 @@ describe("router gateway teacherClasses", () => {
     const router = routerAnswering(() => json(accepted));
     const gateway = makeGateway(router.fetchFn);
 
-    const result = await gateway.teacherClasses(42);
+    const result = await gateway.teacherClasses(42, SID);
 
     expect(result).toEqual({
       ok: true,
@@ -56,24 +58,39 @@ describe("router gateway teacherClasses", () => {
     expect(router.calls[0].url).toBe("https://router.test/internal/teacher-classes");
     expect(router.calls[0].init.method).toBe("POST");
     expect(new Headers(router.calls[0].init.headers).get("authorization")).toBe("Bearer svc-secret");
-    expect(JSON.parse(String(router.calls[0].init.body))).toEqual({ user_id: 42 });
+    expect(JSON.parse(String(router.calls[0].init.body))).toEqual({ user_id: 42, sid: SID });
   });
 
   it("passes the admin standing through", async () => {
     const router = routerAnswering(() => json({ ...accepted, is_admin: true }));
-    expect(await makeGateway(router.fetchFn).teacherClasses(42)).toMatchObject({
+    expect(await makeGateway(router.fetchFn).teacherClasses(42, SID)).toMatchObject({
       ok: true,
       isAdmin: true,
     });
   });
 
-  it("treats a refusal (no longer a teacher) as no 班級", async () => {
-    const router = routerAnswering(() => json(refused));
-    expect(await makeGateway(router.fetchFn).teacherClasses(42)).toEqual({
-      ok: true,
-      isAdmin: false,
-      classes: [],
-    });
+  it.each([
+    ["no longer a teacher", refused],
+    ["signed out of the router (signed_out)", signedOut],
+  ])("answers a refusal (%s) as refused, and asks again next time", async (_, answer) => {
+    const router = routerAnswering(() => json(answer));
+    const gateway = makeGateway(router.fetchFn);
+
+    expect(await gateway.teacherClasses(42, SID)).toEqual({ ok: false, reason: "refused" });
+    expect(await gateway.teacherClasses(42, SID)).toEqual({ ok: false, reason: "refused" });
+    expect(router.calls).toHaveLength(2);
+  });
+
+  it("does not answer one Router Sign-in from the cached pass of another", async () => {
+    let answer: unknown = accepted;
+    const router = routerAnswering(() => json(answer));
+    const gateway = makeGateway(router.fetchFn);
+
+    await gateway.teacherClasses(42, SID);
+    answer = signedOut;
+
+    expect(await gateway.teacherClasses(42, 9002)).toEqual({ ok: false, reason: "refused" });
+    expect(JSON.parse(String(router.calls[1].init.body))).toEqual({ user_id: 42, sid: 9002 });
   });
 
   it("caches the answer for 60 seconds per user", async () => {
@@ -81,16 +98,16 @@ describe("router gateway teacherClasses", () => {
     const router = routerAnswering(() => json(accepted));
     const gateway = makeGateway(router.fetchFn, { now: () => now });
 
-    await gateway.teacherClasses(42);
+    await gateway.teacherClasses(42, SID);
     now += 59_999;
-    await gateway.teacherClasses(42);
+    await gateway.teacherClasses(42, SID);
     expect(router.calls).toHaveLength(1);
 
-    await gateway.teacherClasses(43);
+    await gateway.teacherClasses(43, 9002);
     expect(router.calls).toHaveLength(2);
 
     now += 1;
-    await gateway.teacherClasses(42);
+    await gateway.teacherClasses(42, SID);
     expect(router.calls).toHaveLength(3);
   });
 
@@ -113,7 +130,7 @@ describe("router gateway teacherClasses", () => {
     for (const answer of answers) {
       const router = routerAnswering(answer);
       const gateway = makeGateway(router.fetchFn, { timeoutMs: 20 });
-      expect(await gateway.teacherClasses(42)).toEqual({ ok: false, reason: "unavailable" });
+      expect(await gateway.teacherClasses(42, SID)).toEqual({ ok: false, reason: "unavailable" });
     }
   });
 });

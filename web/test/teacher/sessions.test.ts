@@ -173,8 +173,8 @@ describe("a 堂課 whose 課堂 is no longer 進行中 — 課堂已結束", () 
     const fake = createFakeGateway({});
     const gateway: RouterGateway = {
       ...fake,
-      async teacherClasses(userId) {
-        const answer = await fake.teacherClasses(userId);
+      async teacherClasses(userId, sid) {
+        const answer = await fake.teacherClasses(userId, sid);
         if (!answer.ok || !ended) return answer;
         return { ...answer, classes: answer.classes.map((c) => ({ ...c, classSessions: [] })) };
       },

@@ -1,5 +1,6 @@
 import type { Db } from "./db";
-import { ApiError } from "./http/errors";
+import { DATE_FORMAT, TIME_FORMAT } from "@/board/date-time-format";
+import { ApiError, invalidRequest } from "./http/errors";
 import { makeSlotId, type SlotInput } from "./sessions";
 
 /** 可借清單 editing for teachers: 批次產生, 移除單格, 整批覆寫 (v1 rule: never drop a 已借 可借格). */
@@ -8,39 +9,34 @@ export const MAX_SLOTS_PER_REQUEST = 500;
 
 export type SlotGrid = { dates: string[]; times: { start: string; end: string }[]; rooms: string[] };
 
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
-
-const bad = (message: string) => new ApiError(400, "INVALID_REQUEST", message);
-
 /** Whether `value` is a YYYY-MM-DD date that exists on the calendar (not 2026-02-30). */
 export function isRealDate(value: unknown): value is string {
-  if (typeof value !== "string" || !DATE.test(value)) return false;
+  if (typeof value !== "string" || !DATE_FORMAT.test(value)) return false;
   const d = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
 }
 
 function checkTimes(start: unknown, end: unknown): { start: string; end: string } {
-  if (typeof start !== "string" || typeof end !== "string" || !TIME.test(start) || !TIME.test(end)) {
-    throw bad("時段必須是 HH:MM，例如 12:10");
+  if (typeof start !== "string" || typeof end !== "string" || !TIME_FORMAT.test(start) || !TIME_FORMAT.test(end)) {
+    throw invalidRequest("時段必須是 HH:MM，例如 12:10");
   }
-  if (start >= end) throw bad(`時段 ${start}–${end} 的開始必須早於結束`);
+  if (start >= end) throw invalidRequest(`時段 ${start}–${end} 的開始必須早於結束`);
   return { start, end };
 }
 
 function checkRoom(room: unknown): string {
   const trimmed = typeof room === "string" ? room.trim() : "";
-  if (!trimmed || trimmed.length > 20) throw bad("教室編號必填（20 字以內）");
+  if (!trimmed || trimmed.length > 20) throw invalidRequest("教室編號必填（20 字以內）");
   return trimmed;
 }
 
 function checkDate(date: unknown): string {
-  if (!isRealDate(date)) throw bad("日期必須是 YYYY-MM-DD");
+  if (!isRealDate(date)) throw invalidRequest("日期必須是 YYYY-MM-DD");
   return date;
 }
 
 function nonEmptyArray(value: unknown, what: string): unknown[] {
-  if (!Array.isArray(value) || value.length === 0) throw bad(`請至少選一個${what}`);
+  if (!Array.isArray(value) || value.length === 0) throw invalidRequest(`請至少選一個${what}`);
   return value;
 }
 
@@ -57,7 +53,7 @@ export function parseSlotGrid(body: Record<string, unknown>): SlotGrid {
 
 /** Validates a 整批覆寫 body `{ slots: [{date,start,end,room}] }`; 400 INVALID_REQUEST otherwise. */
 export function parseSlotList(body: Record<string, unknown>): SlotInput[] {
-  if (!Array.isArray(body.slots)) throw bad("請求內容必須是 { \"slots\": [...] }");
+  if (!Array.isArray(body.slots)) throw invalidRequest("請求內容必須是 { \"slots\": [...] }");
   return body.slots.map((s) => {
     const { date, start, end, room } = (s ?? {}) as Record<string, unknown>;
     return { date: checkDate(date), ...checkTimes(start, end), room: checkRoom(room) };
@@ -78,7 +74,7 @@ export function expandGrid(grid: SlotGrid): SlotInput[] {
 
 function capped(slots: SlotInput[]): SlotInput[] {
   if (slots.length > MAX_SLOTS_PER_REQUEST) {
-    throw bad(`一次最多 ${MAX_SLOTS_PER_REQUEST} 格，這次是 ${slots.length} 格`);
+    throw invalidRequest(`一次最多 ${MAX_SLOTS_PER_REQUEST} 格，這次是 ${slots.length} 格`);
   }
   return slots;
 }

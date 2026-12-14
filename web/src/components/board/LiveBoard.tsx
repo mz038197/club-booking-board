@@ -223,18 +223,15 @@ export function LiveBoard({
   const hasFeed = snap?.calls !== undefined;
   const presidentBusy = snap?.president_busy;
   const busyDates = presidentBusy ? new Set(presidentBusy.map((b) => b.date)) : undefined;
-  /** The actions, each followed by a re-poll so the 日展開 and 日格 show the change. */
+  /** Runs one action, then re-polls so the 日展開 and 日格 show the change. */
+  const thenPoll = async (call: Promise<string | null>): Promise<string | null> => {
+    const failed = await call;
+    pollNowRef.current();
+    return failed;
+  };
   const busyActions: PresidentBusyActions | undefined = presidentBusyActions && {
-    add: async (draft) => {
-      const failed = await presidentBusyActions.add(draft);
-      pollNowRef.current();
-      return failed;
-    },
-    remove: async (busy) => {
-      const failed = await presidentBusyActions.remove(busy);
-      pollNowRef.current();
-      return failed;
-    },
+    add: (input) => thenPoll(presidentBusyActions.add(input)),
+    remove: (busy) => thenPoll(presidentBusyActions.remove(busy)),
   };
 
   return (
@@ -324,7 +321,7 @@ export function LiveBoard({
           <PresidentBusyDay
             key={selected}
             date={selected}
-            busy={presidentBusy.filter((b) => b.date === selected)}
+            dayBusy={presidentBusy.filter((b) => b.date === selected)}
             actions={busyActions}
           />
         ) : null}
@@ -384,7 +381,7 @@ function MiniCalendar({
         {month.days.map((d) => {
           const full = d.hasSlots && d.openCount === 0;
           const isSel = d.date === selected;
-          const busy = busyDates?.has(d.date) ?? false;
+          const hasBusy = busyDates?.has(d.date) ?? false;
           return (
             <button
               key={d.date}
@@ -392,12 +389,12 @@ function MiniCalendar({
               className={`${s.mday} ${isSel ? s.mdaySel : ""} ${d.hasSlots ? "" : s.mdayEmpty}`}
               onClick={() => onDay(d.date)}
               aria-pressed={isSel}
-              aria-label={`${d.date} 可借 ${d.openCount}，已借 ${d.bookedCount}${busy ? "，社長有事" : ""}`}
-              title={busy ? "社長有事" : undefined}
+              aria-label={`${d.date} 可借 ${d.openCount}，已借 ${d.bookedCount}${hasBusy ? "，社長有事" : ""}`}
+              title={hasBusy ? "社長有事" : undefined}
             >
               {Number(d.date.slice(-2))}
               {d.hasSlots ? <span className={`${s.dot} ${full ? s.dotFull : ""}`} aria-hidden="true" /> : null}
-              {busy ? (
+              {hasBusy ? (
                 <span className={s.busyMark} aria-hidden="true">
                   社
                 </span>

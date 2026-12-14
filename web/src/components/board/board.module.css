@@ -131,8 +131,8 @@
   color: var(--muted-fg);
 }
 /* .mday.mdaySel outranks `.root button { color: inherit }`. A bare .mdaySel lost to it,
-   so the selected day showed dark text on the dark fill. It has the same weight as
-   .mday.mdayEmpty and comes after it, so a selected empty day stays white on black. */
+   so the selected day showed dark text on the dark fill. It ranks the same as
+   .mday.mdayEmpty and comes after it, so a selected empty day keeps the selected colors. */
 .mday.mdaySel,
 .mday.mdaySel:hover {
   background: var(--primary);

@@ -48,7 +48,7 @@ describe("teacher login through the router", () => {
     expect(Object.keys(loginCookie)).toHaveLength(1);
   });
 
-  it("sends a new nonce of at least 128 random bits with each sign-in", async () => {
+  it("sends a new nonce of at least 128 random bits with each login", async () => {
     const first = new URL((await startLogin()).authorizeUrl).searchParams.get("nonce");
     const second = new URL((await startLogin()).authorizeUrl).searchParams.get("nonce");
 
@@ -58,11 +58,11 @@ describe("teacher login through the router", () => {
     expect(first).not.toBe(second);
   });
 
-  it("fails the login when the ID token's nonce is not the nonce of the pending sign-in", async () => {
+  it("fails the login when the ID token's nonce is not the nonce of the pending login", async () => {
     const { authorizeUrl, loginCookie } = await startLogin();
     const pending = unseal(loginCookie.cbb_teacher_login, app.deps.sessionSecret, LOGIN_COOKIE_PURPOSE)!;
     const otherNonce = seal(
-      { ...pending, nonce: "n-another-sign-in-0000" },
+      { ...pending, nonce: "n-another-login-000000" },
       app.deps.sessionSecret,
       LOGIN_COOKIE_PURPOSE,
     );
@@ -74,7 +74,7 @@ describe("teacher login through the router", () => {
     expectLoginFailed(res);
   });
 
-  it("fails the login when the pending sign-in has no nonce", async () => {
+  it("fails the login when the pending login has no nonce", async () => {
     const { authorizeUrl, loginCookie } = await startLogin();
     const pending = unseal(loginCookie.cbb_teacher_login, app.deps.sessionSecret, LOGIN_COOKIE_PURPOSE)!;
     delete pending.nonce;
@@ -87,7 +87,7 @@ describe("teacher login through the router", () => {
     expectLoginFailed(res);
   });
 
-  it("uses the pending sign-in once: a second callback after it was used fails", async () => {
+  it("uses the pending login once: a second callback after it was used fails", async () => {
     const { authorizeUrl, loginCookie } = await startLogin();
     const callbackUrl = fakeApproveLogin(authorizeUrl, FAKE_TEACHERS.teacher.userId);
 

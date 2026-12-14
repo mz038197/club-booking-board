@@ -226,9 +226,9 @@ export function createRouterGateway(options: RouterGatewayOptions): RouterGatewa
         keys: jwks.keys as JsonWebKey[],
       });
       if (!claims) return refused("ID token signature or claims");
-      // The nonce of this sign-in must be in the token (router ADR 0110). Never log it.
+      // The nonce of this login must be in the token (router ADR 0110). Never log it.
       if (typeof claims.nonce !== "string") return refused("ID token has no nonce");
-      if (claims.nonce !== nonce) return refused("ID token nonce is not the nonce of this sign-in");
+      if (claims.nonce !== nonce) return refused("ID token nonce is not the nonce of this login");
       const sub = claims.sub;
       if (typeof sub !== "string" || !/^\d+$/.test(sub)) return refused("ID token sub");
       const userId = Number(sub);

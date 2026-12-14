@@ -174,7 +174,7 @@ describe("router gateway completeTeacherLogin", () => {
     ["without iat", idToken({ ...goodClaims, iat: undefined })],
     ["without kid", idToken(goodClaims, { kid: null })],
     ["without nonce", idToken({ ...goodClaims, nonce: undefined })],
-    ["with the nonce of another sign-in", idToken({ ...goodClaims, nonce: "n-other-sign-in" })],
+    ["with the nonce of another login", idToken({ ...goodClaims, nonce: "n-other-login" })],
   ])("refuses an ID token %s", async (_, token) => {
     const result = await gatewayFor(oidcRouter(tokenWith(token)).fetchFn).completeTeacherLogin(finish);
     expect(result).toEqual({ ok: false, reason: "invalid" });
@@ -185,7 +185,7 @@ describe("router gateway completeTeacherLogin", () => {
     const gateway = createRouterGateway({
       routerUrl: ROUTER,
       serviceCredential: "svc-secret",
-      fetch: oidcRouter(tokenWith(idToken({ ...goodClaims, nonce: "n-other-sign-in" }))).fetchFn,
+      fetch: oidcRouter(tokenWith(idToken({ ...goodClaims, nonce: "n-other-login" }))).fetchFn,
       now: () => NOW_MS,
       log: (line) => lines.push(line),
     });
@@ -194,7 +194,7 @@ describe("router gateway completeTeacherLogin", () => {
 
     expect(lines.join("\n")).toMatch(/refused/);
     expect(lines.join("\n")).not.toContain(NONCE);
-    expect(lines.join("\n")).not.toContain("n-other-sign-in");
+    expect(lines.join("\n")).not.toContain("n-other-login");
   });
 
   it("expects ROUTER_URL without its trailing / as the issuer", async () => {
@@ -220,8 +220,8 @@ describe("router gateway completeTeacherLogin", () => {
   });
 
   it("refuses when the discovery issuer is not the configured router URL", async () => {
-    const token = idToken({ ...goodClaims, iss: "https://evil.test" });
-    const router = oidcRouter(tokenWith(token), { issuer: "https://evil.test" });
+    // The token itself is good: only the discovery answer names another issuer.
+    const router = oidcRouter(tokenWith(idToken(goodClaims)), { issuer: "https://evil.test" });
     expect(await gatewayFor(router.fetchFn).completeTeacherLogin(finish)).toEqual({
       ok: false,
       reason: "invalid",

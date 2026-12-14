@@ -17,12 +17,16 @@ export type ErrorCode =
   | "CONFLICT"
   | "INTERNAL_ERROR";
 
-/** Throw from anywhere inside a `handle()`d route to answer with this error. */
+/**
+ * Throw from anywhere inside a `handle()`d route to answer with this error.
+ * `headers` go on the error response, such as a Set-Cookie that clears a cookie.
+ */
 export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly code: ErrorCode,
     message: string,
+    readonly headers: Record<string, string> = {},
   ) {
     super(message);
   }
@@ -31,8 +35,13 @@ export class ApiError extends Error {
 /** A 400 INVALID_REQUEST error with the reason as its message. */
 export const invalidRequest = (message: string): ApiError => new ApiError(400, "INVALID_REQUEST", message);
 
-export function errorResponse(status: number, code: ErrorCode, message: string): Response {
-  return Response.json({ code, message }, { status });
+export function errorResponse(
+  status: number,
+  code: ErrorCode,
+  message: string,
+  headers: Record<string, string> = {},
+): Response {
+  return Response.json({ code, message }, { status, headers });
 }
 
 /**
@@ -46,7 +55,7 @@ export function handle<A extends unknown[]>(
     try {
       return await fn(req, ...rest);
     } catch (error) {
-      if (error instanceof ApiError) return errorResponse(error.status, error.code, error.message);
+      if (error instanceof ApiError) return errorResponse(error.status, error.code, error.message, error.headers);
       console.error("[api] unhandled error", error);
       return errorResponse(500, "INTERNAL_ERROR", "伺服器發生錯誤，請稍後再試");
     }

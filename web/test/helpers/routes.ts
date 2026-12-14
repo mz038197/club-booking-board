@@ -16,6 +16,7 @@ export const ROUTES: Record<string, () => Promise<RouteModule>> = {
   "/auth/login": () => import("@/app/auth/login/route"),
   "/auth/callback": () => import("@/app/auth/callback/route"),
   "/auth/logout": () => import("@/app/auth/logout/route"),
+  "/auth/session-ended": () => import("@/app/auth/session-ended/route"),
   "/api/teacher/me": () => import("@/app/api/teacher/me/route"),
   "/api/teacher/classes/:classId": () => import("@/app/api/teacher/classes/[classId]/route"),
   "/api/teacher/classes/:classId/sessions": () => import("@/app/api/teacher/classes/[classId]/sessions/route"),

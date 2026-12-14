@@ -1,5 +1,6 @@
 import { generateKeyPairSync, sign, type KeyObject } from "node:crypto";
 import { describe, expect, it } from "vitest";
+import discovery from "../../../test/fixtures/router/discovery/openid-configuration.json";
 import teacherClaims from "../../../test/fixtures/router/id-token/teacher-claims.json";
 import { createRouterGateway } from "./real";
 
@@ -109,6 +110,22 @@ describe("router gateway teacherLoginUrl", () => {
   });
 });
 
+describe("router gateway signOutUrl", () => {
+  it("sends the browser to the router's end_session_endpoint with our client_id and 首頁", () => {
+    const url = new URL(
+      gatewayFor(oidcRouter(tokenWith("")).fetchFn).signOutUrl({
+        postLogoutRedirectUri: "https://app.test/",
+      }),
+    );
+
+    expect(url.origin + url.pathname).toBe(discovery.end_session_endpoint);
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      client_id: "club-booking-admin",
+      post_logout_redirect_uri: "https://app.test/",
+    });
+  });
+});
+
 describe("router gateway completeTeacherLogin", () => {
   it("presents the OAuth client secret when exchanging the code", async () => {
     const router = oidcRouter(tokenWith(idToken(goodClaims)));
@@ -143,7 +160,7 @@ describe("router gateway completeTeacherLogin", () => {
 
     const result = await gatewayFor(router.fetchFn).completeTeacherLogin(finish);
 
-    expect(result).toEqual({ ok: true, teacher: { userId: 42, displayName: "林老師" } });
+    expect(result).toEqual({ ok: true, teacher: { userId: 42, displayName: "林老師" }, sid: 9001 });
     const tokenCall = router.calls.find((c) => c.url === `${ROUTER}/oauth/token`)!;
     expect(tokenCall.init.method).toBe("POST");
     expect(Object.fromEntries(new URLSearchParams(String(tokenCall.init.body)))).toEqual({
@@ -175,6 +192,8 @@ describe("router gateway completeTeacherLogin", () => {
     ["without kid", idToken(goodClaims, { kid: null })],
     ["without nonce", idToken({ ...goodClaims, nonce: undefined })],
     ["with the nonce of another login", idToken({ ...goodClaims, nonce: "n-other-login" })],
+    ["without sid", idToken({ ...goodClaims, sid: undefined })],
+    ["with a sid that is not an integer", idToken({ ...goodClaims, sid: "9001" })],
   ])("refuses an ID token %s", async (_, token) => {
     const result = await gatewayFor(oidcRouter(tokenWith(token)).fetchFn).completeTeacherLogin(finish);
     expect(result).toEqual({ ok: false, reason: "invalid" });

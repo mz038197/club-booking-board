@@ -56,7 +56,8 @@ export function startTeacherLogin(req: Request, deps: Deps): Response {
 
 /**
  * The router's redirect back: checks state, has the gateway exchange the code
- * and verify the ID token, then sets the 12-hour session cookie.
+ * and verify the ID token, then sets the session cookie with the token's `sid`. The cookie
+ * closes with the browser (ADR 0003).
  */
 export async function finishTeacherLogin(req: Request, deps: Deps): Promise<Response> {
   const url = new URL(req.url);
@@ -92,7 +93,7 @@ export async function finishTeacherLogin(req: Request, deps: Deps): Promise<Resp
   if (!login.ok) return fail(login.reason === "unavailable" ? "router_unavailable" : "login_failed");
 
   return redirect(new URL(ADMIN_PATH, req.url), [
-    teacherSessionCookie(login.teacher, deps),
+    teacherSessionCookie({ teacher: login.teacher, sid: login.sid }, deps),
     clearLoginCookie(),
   ]);
 }

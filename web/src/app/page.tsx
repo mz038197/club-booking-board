@@ -14,10 +14,10 @@ export default async function Home({
 }) {
   const params = await searchParams;
   const deps = await getDeps();
-  const teacher = readTeacherSession((await cookies()).get(TEACHER_COOKIE)?.value, deps.sessionSecret, deps.now());
+  const signIn = readTeacherSession((await cookies()).get(TEACHER_COOKIE)?.value, deps.sessionSecret, deps.now());
   return (
     <Landing
-      teacherName={teacher?.displayName ?? null}
+      teacherName={signIn?.teacher.displayName ?? null}
       error={loginErrorParam(params.error)}
       loginRequired={loginRequiredParam(params.notice)}
     />

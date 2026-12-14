@@ -37,8 +37,8 @@ describe("GET /api/teacher/classes/:classId/sessions — every 課堂 with its s
     const fake = createFakeGateway({});
     const gateway: RouterGateway = {
       ...fake,
-      async teacherClasses(userId) {
-        const answer = await fake.teacherClasses(userId);
+      async teacherClasses(signIn) {
+        const answer = await fake.teacherClasses(signIn);
         if (!answer.ok) return answer;
         return { ...answer, classes: answer.classes.map((c) => ({ ...c, classSessions: [...c.classSessions].reverse() })) };
       },
@@ -186,8 +186,8 @@ describe("a 堂課 whose 班級 is not in the teacher's list (ADR 0008)", () => 
     const fake = createFakeGateway({});
     return {
       ...fake,
-      async teacherClasses(userId) {
-        const answer = await fake.teacherClasses(userId);
+      async teacherClasses(signIn) {
+        const answer = await fake.teacherClasses(signIn);
         if (!answer.ok) return answer;
         return { ...answer, classes: answer.classes.filter((c) => c.id !== 56) };
       },

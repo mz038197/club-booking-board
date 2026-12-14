@@ -11,11 +11,12 @@ import {
   type TeacherAccess,
 } from "./http/teacher-auth";
 import type { RouterGateway } from "./router-gateway";
-import { LOGIN_REQUIRED_PATH, loginErrorPath } from "@/auth/login-paths";
+import { loginErrorPath, SIGNED_OUT_PATH } from "@/auth/login-paths";
 
 /**
- * For teacher pages (server components): the signed-in teacher's access, or a
- * redirect to the 首頁 when the cookie is missing, forged or expired.
+ * For teacher pages (server components): the signed-in teacher's access, or a redirect
+ * that clears the cookie and shows 「請先登入」 on the 首頁 when the cookie is missing, forged
+ * or expired, or the router refused the Router Sign-in (router ADR 0114).
  */
 export async function requireTeacherPage(): Promise<TeacherAccess> {
   const deps = await getDeps();
@@ -29,7 +30,7 @@ export async function requireTeacherPage(): Promise<TeacherAccess> {
     }
     throw error;
   }
-  if (!access) redirect(LOGIN_REQUIRED_PATH);
+  if (!access) redirect(SIGNED_OUT_PATH);
   return access;
 }
 

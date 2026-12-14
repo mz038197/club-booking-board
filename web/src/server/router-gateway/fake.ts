@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import {
   INVALID_NOTICE,
+  TEACHER_OAUTH_CLIENT_ID,
+  endSessionUrl,
   NOT_A_STUDENT_NOTICE,
   UNAVAILABLE_NOTICE,
   type TeacherClass,
@@ -112,6 +114,13 @@ export const FAKE_TEACHERS = {
 
 /** The fake router's authorize page, served by this app only with the fake gateway. */
 export const FAKE_AUTHORIZE_PATH = "/dev/fake-router/authorize";
+/** The fake router's end-session endpoint: it only sends the browser back to `post_logout_redirect_uri`. */
+export const FAKE_END_SESSION_PATH = "/dev/fake-router/logout";
+
+/** The Router Sign-in (`sid`) of every fake login. */
+export const FAKE_SID = 9001;
+/** A Router Sign-in that has ended: Teacher Classes refuses it with `signed_out` (router ADR 0114). */
+export const FAKE_SIGNED_OUT_SID = 9999;
 
 const s256 = (verifier: string) => createHash("sha256").update(verifier).digest("base64url");
 
@@ -140,6 +149,11 @@ function findFakeTeacher(userId: number): FakeTeacher | undefined {
 export function isProduction(env: Env): boolean {
   if (env.VERCEL_ENV) return env.VERCEL_ENV === "production";
   return env.NODE_ENV === "production";
+}
+
+/** Whether this app serves the fake router's pages: only with ROUTER_GATEWAY=fake, never in production. */
+export function servesFakeRouter(env: Env): boolean {
+  return env.ROUTER_GATEWAY === "fake" && !isProduction(env);
 }
 
 /** Development gateway answering from FAKE_KEYS. Throws in production. */
@@ -171,7 +185,12 @@ export function createFakeGateway(env: Env): RouterGateway {
       if (!match || !teacher || match[2] !== s256(codeVerifier) || !match[3] || match[3] !== nonce) {
         return { ok: false, reason: "invalid" };
       }
-      return { ok: true, teacher: { userId: teacher.userId, displayName: teacher.displayName } };
+      return { ok: true, teacher: { userId: teacher.userId, displayName: teacher.displayName }, sid: FAKE_SID };
+    },
+
+    signOutUrl({ postLogoutRedirectUri }) {
+      const endpoint = new URL(FAKE_END_SESSION_PATH, postLogoutRedirectUri);
+      return endSessionUrl(endpoint, TEACHER_OAUTH_CLIENT_ID, postLogoutRedirectUri);
     },
 
     async classSessionStatus(classSessionId) {
@@ -182,13 +201,11 @@ export function createFakeGateway(env: Env): RouterGateway {
       return { ok: true, status };
     },
 
-    async teacherClasses(userId) {
+    async teacherClasses({ userId, sid }) {
       const teacher = findFakeTeacher(userId);
-      return {
-        ok: true,
-        isAdmin: teacher?.isAdmin ?? false,
-        classes: teacher ? [...teacher.classes] : [],
-      };
+      // An unknown user (not a teacher) and an ended Router Sign-in are refused, as the router does.
+      if (!teacher || sid === FAKE_SIGNED_OUT_SID) return { ok: false, reason: "refused" };
+      return { ok: true, isAdmin: teacher.isAdmin, classes: [...teacher.classes] };
     },
   };
 }

@@ -7,7 +7,7 @@ import {
   TEACHER_COOKIE_PURPOSE,
   unseal,
 } from "@/server/http/teacher-auth";
-import { FAKE_TEACHERS, fakeApproveLogin } from "@/server/router-gateway/fake";
+import { FAKE_SID, FAKE_TEACHERS, fakeApproveLogin } from "@/server/router-gateway/fake";
 import { setupTestApp, type TestApp } from "../helpers/app";
 import { setCookies } from "../helpers/teacher";
 
@@ -103,7 +103,7 @@ describe("teacher login through the router", () => {
     expectLoginFailed(second);
   });
 
-  it("signs the teacher in with a 12-hour HttpOnly, Secure, SameSite=Lax cookie and lands on the admin", async () => {
+  it("signs the teacher in with an HttpOnly, Secure, SameSite=Lax cookie that closes with the browser and lands on the admin", async () => {
     const { authorizeUrl, loginCookie } = await startLogin();
 
     const res = await callback(fakeApproveLogin(authorizeUrl, FAKE_TEACHERS.teacher.userId), loginCookie);
@@ -115,7 +115,7 @@ describe("teacher login through the router", () => {
     expect(session.line).toMatch(/HttpOnly/i);
     expect(session.line).toMatch(/Secure/i);
     expect(session.line).toMatch(/SameSite=Lax/i);
-    expect(session.line).toMatch(/Max-Age=43200/i);
+    expect(session.line).not.toMatch(/Max-Age/i);
 
     const me = await app.request("GET", "/api/teacher/me", {
       cookies: { cbb_teacher: session.value },
@@ -138,13 +138,13 @@ describe("teacher login through the router", () => {
     });
   });
 
-  it("the session cookie carries only the teacher id and 顯示名稱 (no router key)", async () => {
+  it("the session cookie carries only the teacher id, 顯示名稱 and Router Sign-in (no router key)", async () => {
     const { authorizeUrl, loginCookie } = await startLogin();
     const res = await callback(fakeApproveLogin(authorizeUrl, FAKE_TEACHERS.teacher.userId), loginCookie);
 
     const [payload] = setCookies(res).cbb_teacher.value.split(".");
     const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
-    expect(Object.keys(claims).sort()).toEqual(["exp", "name", "uid"]);
+    expect(Object.keys(claims).sort()).toEqual(["exp", "name", "sid", "uid"]);
   });
 
   it("fails the login when the state does not match", async () => {
@@ -190,7 +190,7 @@ describe("teacher login through the router", () => {
 });
 
 describe("the two teacher cookies cannot stand in for each other", () => {
-  const teacherClaims = () => ({ uid: 42, name: "林老師", exp: Math.floor(app.deps.now().getTime() / 1000) + 60 });
+  const teacherClaims = () => ({ uid: 42, name: "林老師", sid: FAKE_SID, exp: Math.floor(app.deps.now().getTime() / 1000) + 60 });
 
   it("refuses a teacher-shaped value signed as a login cookie", () => {
     const value = seal(teacherClaims(), app.deps.sessionSecret, LOGIN_COOKIE_PURPOSE);
@@ -202,8 +202,8 @@ describe("the two teacher cookies cannot stand in for each other", () => {
     const value = seal(teacherClaims(), app.deps.sessionSecret, TEACHER_COOKIE_PURPOSE);
 
     expect(readTeacherSession(value, app.deps.sessionSecret, app.deps.now())).toEqual({
-      userId: 42,
-      displayName: "林老師",
+      teacher: { userId: 42, displayName: "林老師" },
+      sid: FAKE_SID,
     });
   });
 
@@ -224,18 +224,6 @@ describe("the two teacher cookies cannot stand in for each other", () => {
     });
 
     expectLoginFailed(res);
-  });
-});
-
-describe("teacher logout", () => {
-  it("clears the session cookie and returns to the 首頁", async () => {
-    const res = await app.request("POST", "/auth/logout");
-
-    expect(res.status).toBe(303);
-    expect(new URL(res.headers.get("location")!).pathname).toBe("/");
-    const cleared = setCookies(res).cbb_teacher;
-    expect(cleared.value).toBe("");
-    expect(cleared.line).toMatch(/Max-Age=0/i);
   });
 });
 

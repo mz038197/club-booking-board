@@ -4,11 +4,16 @@ import type { ClassSessionRef, RouterGateway, Teacher, TeacherClass } from "../r
 import { CLASS_SESSION_ENDED_NOTICE } from "@/client/api-answer";
 import { publicBaseUrl } from "../public-urls";
 import { ApiError } from "./errors";
+import { redirect } from "./redirect";
 import { ROUTER_UNAVAILABLE_NOTICE } from "./student-auth";
 
-/** Signed teacher session: `<base64url JSON {uid,name,exp}>.<base64url HMAC-SHA256>`. */
+/**
+ * Signed teacher session: `<base64url JSON {uid,name,sid,exp}>.<base64url HMAC-SHA256>`.
+ * The cookie has no Max-Age: it closes with the browser (ADR 0003). The Router Sign-in (`sid`)
+ * sets the real limit, through Teacher Classes; `exp` only bounds a cookie while the router is down.
+ */
 export const TEACHER_COOKIE = "cbb_teacher";
-export const TEACHER_SESSION_SECONDS = 12 * 60 * 60;
+const TEACHER_COOKIE_LIMIT_SECONDS = 12 * 60 * 60;
 
 export const LOGIN_REQUIRED_NOTICE = "請先登入教師後台";
 export const WRONG_ORIGIN_NOTICE = "請從本站的教師後台操作";
@@ -64,37 +69,50 @@ export function unseal(
   }
 }
 
-/** The session cookie value for a teacher who just signed in at `issuedAt` (valid 12 hours). */
-export function signTeacherSession(teacher: Teacher, secret: string, issuedAt: Date): string {
-  const exp = Math.floor(issuedAt.getTime() / 1000) + TEACHER_SESSION_SECONDS;
-  return seal({ uid: teacher.userId, name: teacher.displayName, exp }, secret, TEACHER_COOKIE_PURPOSE);
+/** A signed-in teacher and the Router Sign-in (`sid` of the ID token) that signed them in (router ADR 0114). */
+export type TeacherSignIn = { teacher: Teacher; sid: number };
+
+/** The session cookie value for a teacher who just signed in at `issuedAt`. */
+export function signTeacherSession({ teacher, sid }: TeacherSignIn, secret: string, issuedAt: Date): string {
+  const exp = Math.floor(issuedAt.getTime() / 1000) + TEACHER_COOKIE_LIMIT_SECONDS;
+  return seal({ uid: teacher.userId, name: teacher.displayName, sid, exp }, secret, TEACHER_COOKIE_PURPOSE);
 }
 
-/** The signed-in teacher, or `null` when the cookie is missing, forged or expired. */
-export function readTeacherSession(value: string | undefined, secret: string, now: Date): Teacher | null {
+/**
+ * The signed-in teacher and their Router Sign-in, or `null` when the cookie is missing, forged
+ * or expired. A cookie with no `sid` (made before router ADR 0114) counts as signed out.
+ */
+export function readTeacherSession(value: string | undefined, secret: string, now: Date): TeacherSignIn | null {
   const claims = unseal(value, secret, TEACHER_COOKIE_PURPOSE);
   if (!claims) return null;
-  const { uid, name, exp } = claims;
+  const { uid, name, sid, exp } = claims;
   if (typeof uid !== "number" || !Number.isInteger(uid) || typeof name !== "string") return null;
+  if (typeof sid !== "number" || !Number.isInteger(sid)) return null;
   if (typeof exp !== "number" || now.getTime() / 1000 >= exp) return null;
-  return { userId: uid, displayName: name };
+  return { teacher: { userId: uid, displayName: name }, sid };
 }
 
-export type CookieOptions = { maxAge: number; path?: string };
+/** `maxAge` absent: the cookie closes with the browser. */
+export type CookieOptions = { maxAge?: number; path?: string };
 
 /** A Set-Cookie line: always HttpOnly, Secure, SameSite=Lax. */
 export function cookieLine(name: string, value: string, { maxAge, path = "/" }: CookieOptions): string {
-  return `${name}=${value}; Path=${path}; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax`;
+  const age = maxAge === undefined ? "" : `; Max-Age=${maxAge}`;
+  return `${name}=${value}; Path=${path}${age}; HttpOnly; Secure; SameSite=Lax`;
 }
 
-export function teacherSessionCookie(teacher: Teacher, deps: Deps): string {
-  return cookieLine(TEACHER_COOKIE, signTeacherSession(teacher, deps.sessionSecret, deps.now()), {
-    maxAge: TEACHER_SESSION_SECONDS,
-  });
+/** The teacher cookie after a sign-in: no Max-Age, so it closes with the browser (ADR 0003). */
+export function teacherSessionCookie(signIn: TeacherSignIn, deps: Deps): string {
+  return cookieLine(TEACHER_COOKIE, signTeacherSession(signIn, deps.sessionSecret, deps.now()), {});
 }
 
 export function clearedTeacherSessionCookie(): string {
   return cookieLine(TEACHER_COOKIE, "", { maxAge: 0 });
+}
+
+/** Signs the teacher out here: clears the teacher cookie and sends the browser to `to` with a 303. */
+export function signOutRedirect(to: URL | string): Response {
+  return redirect(to, [clearedTeacherSessionCookie()], 303);
 }
 
 export function readCookie(req: Request, name: string): string | undefined {
@@ -106,22 +124,34 @@ export function readCookie(req: Request, name: string): string | undefined {
 }
 
 /**
- * Who is signed in and which 班級 they may manage, from the session cookie value.
- * `null` when not signed in; throws 503 ROUTER_UNAVAILABLE when the router cannot answer.
- * Pages use this with `cookies()`; route handlers use `requireTeacher`.
+ * Who is signed in and which 班級 they may manage, from the session cookie value, asked of
+ * Teacher Classes with the cookie's `sid` (router ADR 0114).
+ * `null` when not signed in, or when the router refuses (any refusal, `signed_out` included):
+ * the caller then clears the cookie. Throws 503 ROUTER_UNAVAILABLE when the router cannot
+ * answer; the cookie stays. Pages use this with `cookies()`; route handlers use `requireTeacher`.
  */
 export async function teacherAccess(cookieValue: string | undefined, deps: Deps): Promise<TeacherAccess | null> {
-  const teacher = readTeacherSession(cookieValue, deps.sessionSecret, deps.now());
-  if (!teacher) return null;
-  const lookup = await deps.gateway.teacherClasses(teacher.userId);
-  if (!lookup.ok) throw new ApiError(503, "ROUTER_UNAVAILABLE", ROUTER_UNAVAILABLE_NOTICE);
-  return { teacher, isAdmin: lookup.isAdmin, classes: lookup.classes };
+  const signIn = readTeacherSession(cookieValue, deps.sessionSecret, deps.now());
+  if (!signIn) return null;
+  const lookup = await deps.gateway.teacherClasses({ userId: signIn.teacher.userId, sid: signIn.sid });
+  if (!lookup.ok && lookup.reason === "unavailable") {
+    throw new ApiError(503, "ROUTER_UNAVAILABLE", ROUTER_UNAVAILABLE_NOTICE);
+  }
+  if (!lookup.ok) return null;
+  return { teacher: signIn.teacher, isAdmin: lookup.isAdmin, classes: lookup.classes };
 }
 
-/** The signed-in teacher's access; 401 UNAUTHORIZED without a valid cookie. */
+/**
+ * The signed-in teacher's access; 401 UNAUTHORIZED without a valid cookie or when the router
+ * refuses. A 401 clears the teacher cookie: the teacher is signed out here too.
+ */
 export async function requireTeacher(req: Request, deps: Deps): Promise<TeacherAccess> {
   const access = await teacherAccess(readCookie(req, TEACHER_COOKIE), deps);
-  if (!access) throw new ApiError(401, "UNAUTHORIZED", LOGIN_REQUIRED_NOTICE);
+  if (!access) {
+    throw new ApiError(401, "UNAUTHORIZED", LOGIN_REQUIRED_NOTICE, {
+      "set-cookie": clearedTeacherSessionCookie(),
+    });
+  }
   return access;
 }
 

@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { ADMIN_PATH, HOME_PATH, type LoginError } from "@/auth/login-paths";
 import type { Deps } from "../deps";
+import { redirect } from "./redirect";
 import {
   cookieLine,
   LOGIN_COOKIE_PURPOSE,
@@ -18,12 +19,6 @@ export const LOGIN_COOKIE = "cbb_teacher_login";
 const LOGIN_COOKIE_PATH = "/auth";
 const LOGIN_SECONDS = 10 * 60;
 export const CALLBACK_PATH = "/auth/callback";
-
-function redirect(to: URL, cookies: string[] = [], status = 302): Response {
-  const headers = new Headers({ location: to.toString() });
-  for (const c of cookies) headers.append("set-cookie", c);
-  return new Response(null, { status, headers });
-}
 
 /** 192 random bits as base64url, for the `state` and the `nonce` of a login. */
 const randomToken = () => randomBytes(24).toString("base64url");
@@ -56,7 +51,8 @@ export function startTeacherLogin(req: Request, deps: Deps): Response {
 
 /**
  * The router's redirect back: checks state, has the gateway exchange the code
- * and verify the ID token, then sets the 12-hour session cookie.
+ * and verify the ID token, then sets the session cookie with the token's `sid`. The cookie
+ * closes with the browser (ADR 0003).
  */
 export async function finishTeacherLogin(req: Request, deps: Deps): Promise<Response> {
   const url = new URL(req.url);
@@ -92,7 +88,7 @@ export async function finishTeacherLogin(req: Request, deps: Deps): Promise<Resp
   if (!login.ok) return fail(login.reason === "unavailable" ? "router_unavailable" : "login_failed");
 
   return redirect(new URL(ADMIN_PATH, req.url), [
-    teacherSessionCookie(login.teacher, deps),
+    teacherSessionCookie({ teacher: login.teacher, sid: login.sid }, deps),
     clearLoginCookie(),
   ]);
 }

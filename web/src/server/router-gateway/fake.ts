@@ -117,12 +117,14 @@ const s256 = (verifier: string) => createHash("sha256").update(verifier).digest(
 
 /**
  * What the fake authorize page does when a fake teacher is picked: the callback
- * URL (redirect_uri + code + state). The code binds the teacher to the PKCE challenge.
+ * URL (redirect_uri + code + state). The code binds the teacher to the PKCE challenge
+ * and to the nonce, as the router's ID token carries the nonce.
  */
 export function fakeApproveLogin(authorizeUrl: string, userId: number): string {
   const params = new URL(authorizeUrl, "http://localhost").searchParams;
   const callback = new URL(params.get("redirect_uri") ?? "");
-  callback.searchParams.set("code", `fake.${userId}.${params.get("code_challenge") ?? ""}`);
+  const challenge = params.get("code_challenge") ?? "";
+  callback.searchParams.set("code", `fake.${userId}.${challenge}.${params.get("nonce") ?? ""}`);
   callback.searchParams.set("state", params.get("state") ?? "");
   return callback.toString();
 }
@@ -152,20 +154,23 @@ export function createFakeGateway(env: Env): RouterGateway {
       );
     },
 
-    teacherLoginUrl({ redirectUri, state, codeChallenge }) {
+    teacherLoginUrl({ redirectUri, state, codeChallenge, nonce }) {
       const url = new URL(FAKE_AUTHORIZE_PATH, redirectUri);
       url.search = new URLSearchParams({
         redirect_uri: redirectUri,
         state,
         code_challenge: codeChallenge,
+        nonce,
       }).toString();
       return url.toString();
     },
 
-    async completeTeacherLogin({ code, codeVerifier }) {
-      const match = /^fake\.(\d+)\.(.+)$/.exec(code);
+    async completeTeacherLogin({ code, codeVerifier, nonce }) {
+      const match = /^fake\.(\d+)\.([^.]+)\.(.*)$/.exec(code);
       const teacher = match ? findFakeTeacher(Number(match[1])) : undefined;
-      if (!match || !teacher || match[2] !== s256(codeVerifier)) return { ok: false, reason: "invalid" };
+      if (!match || !teacher || match[2] !== s256(codeVerifier) || !match[3] || match[3] !== nonce) {
+        return { ok: false, reason: "invalid" };
+      }
       return { ok: true, teacher: { userId: teacher.userId, displayName: teacher.displayName } };
     },
 

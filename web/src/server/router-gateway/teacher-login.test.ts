@@ -1,10 +1,13 @@
 import { generateKeyPairSync, sign, type KeyObject } from "node:crypto";
 import { describe, expect, it } from "vitest";
+import teacherClaims from "../../../test/fixtures/router/id-token/teacher-claims.json";
 import { createRouterGateway } from "./real";
 
 const ROUTER = "https://router.test";
-const NOW_MS = Date.UTC(2026, 11, 9, 4, 0, 0);
-const NOW_S = NOW_MS / 1000;
+// The router contract example, read 5 seconds after it was made.
+const NOW_S = teacherClaims.iat + 5;
+const NOW_MS = NOW_S * 1000;
+const NONCE = teacherClaims.nonce;
 
 const routerKey = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const strangerKey = generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -30,14 +33,7 @@ function idToken(
   return `${head}.${body}.${signature.toString("base64url")}`;
 }
 
-const goodClaims = {
-  iss: ROUTER,
-  aud: "club-booking-admin",
-  sub: "42",
-  name: "林老師",
-  iat: NOW_S - 5,
-  exp: NOW_S + 300,
-};
+const goodClaims: Record<string, unknown> = teacherClaims;
 
 type Call = { url: string; init: RequestInit };
 
@@ -82,15 +78,21 @@ function gatewayFor(fetchFn: typeof fetch) {
   });
 }
 
-const finish = { code: "abc", codeVerifier: "verifier-123", redirectUri: "https://app.test/auth/callback" };
+const finish = {
+  code: "abc",
+  codeVerifier: "verifier-123",
+  redirectUri: "https://app.test/auth/callback",
+  nonce: NONCE,
+};
 
 describe("router gateway teacherLoginUrl", () => {
-  it("sends the teacher to the router's /oauth/authorize with PKCE and scope `openid teacher`", () => {
+  it("sends the teacher to the router's /oauth/authorize with PKCE, a nonce and scope `openid teacher`", () => {
     const url = new URL(
       gatewayFor(oidcRouter(tokenWith("")).fetchFn).teacherLoginUrl({
         redirectUri: "https://app.test/auth/callback",
         state: "st",
         codeChallenge: "ch",
+        nonce: "nn",
       }),
     );
     expect(url.origin + url.pathname).toBe(`${ROUTER}/oauth/authorize`);
@@ -102,6 +104,7 @@ describe("router gateway teacherLoginUrl", () => {
       state: "st",
       code_challenge: "ch",
       code_challenge_method: "S256",
+      nonce: "nn",
     });
   });
 });
@@ -170,9 +173,28 @@ describe("router gateway completeTeacherLogin", () => {
     ["whose iss has a trailing /", idToken({ ...goodClaims, iss: `${ROUTER}/` })],
     ["without iat", idToken({ ...goodClaims, iat: undefined })],
     ["without kid", idToken(goodClaims, { kid: null })],
+    ["without nonce", idToken({ ...goodClaims, nonce: undefined })],
+    ["with the nonce of another sign-in", idToken({ ...goodClaims, nonce: "n-other-sign-in" })],
   ])("refuses an ID token %s", async (_, token) => {
     const result = await gatewayFor(oidcRouter(tokenWith(token)).fetchFn).completeTeacherLogin(finish);
     expect(result).toEqual({ ok: false, reason: "invalid" });
+  });
+
+  it("logs why a nonce check failed, but not the nonce", async () => {
+    const lines: string[] = [];
+    const gateway = createRouterGateway({
+      routerUrl: ROUTER,
+      serviceCredential: "svc-secret",
+      fetch: oidcRouter(tokenWith(idToken({ ...goodClaims, nonce: "n-other-sign-in" }))).fetchFn,
+      now: () => NOW_MS,
+      log: (line) => lines.push(line),
+    });
+
+    await gateway.completeTeacherLogin(finish);
+
+    expect(lines.join("\n")).toMatch(/refused/);
+    expect(lines.join("\n")).not.toContain(NONCE);
+    expect(lines.join("\n")).not.toContain("n-other-sign-in");
   });
 
   it("expects ROUTER_URL without its trailing / as the issuer", async () => {

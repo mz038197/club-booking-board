@@ -48,6 +48,61 @@ describe("teacher login through the router", () => {
     expect(Object.keys(loginCookie)).toHaveLength(1);
   });
 
+  it("sends a new nonce of at least 128 random bits with each sign-in", async () => {
+    const first = new URL((await startLogin()).authorizeUrl).searchParams.get("nonce");
+    const second = new URL((await startLogin()).authorizeUrl).searchParams.get("nonce");
+
+    // 22 base64url characters carry 128 bits.
+    expect(first).toMatch(/^[\w-]{22,}$/);
+    expect(second).toMatch(/^[\w-]{22,}$/);
+    expect(first).not.toBe(second);
+  });
+
+  it("fails the login when the ID token's nonce is not the nonce of the pending sign-in", async () => {
+    const { authorizeUrl, loginCookie } = await startLogin();
+    const pending = unseal(loginCookie.cbb_teacher_login, app.deps.sessionSecret, LOGIN_COOKIE_PURPOSE)!;
+    const otherNonce = seal(
+      { ...pending, nonce: "n-another-sign-in-0000" },
+      app.deps.sessionSecret,
+      LOGIN_COOKIE_PURPOSE,
+    );
+
+    const res = await callback(fakeApproveLogin(authorizeUrl, FAKE_TEACHERS.teacher.userId), {
+      cbb_teacher_login: otherNonce,
+    });
+
+    expectLoginFailed(res);
+  });
+
+  it("fails the login when the pending sign-in has no nonce", async () => {
+    const { authorizeUrl, loginCookie } = await startLogin();
+    const pending = unseal(loginCookie.cbb_teacher_login, app.deps.sessionSecret, LOGIN_COOKIE_PURPOSE)!;
+    delete pending.nonce;
+    const noNonce = seal(pending, app.deps.sessionSecret, LOGIN_COOKIE_PURPOSE);
+
+    const res = await callback(fakeApproveLogin(authorizeUrl, FAKE_TEACHERS.teacher.userId), {
+      cbb_teacher_login: noNonce,
+    });
+
+    expectLoginFailed(res);
+  });
+
+  it("uses the pending sign-in once: a second callback after it was used fails", async () => {
+    const { authorizeUrl, loginCookie } = await startLogin();
+    const callbackUrl = fakeApproveLogin(authorizeUrl, FAKE_TEACHERS.teacher.userId);
+
+    const first = await callback(callbackUrl, loginCookie);
+    expect(new URL(first.headers.get("location")!).pathname).toBe("/admin");
+    const cleared = setCookies(first).cbb_teacher_login;
+    expect(cleared.value).toBe("");
+    expect(cleared.line).toMatch(/Max-Age=0/i);
+
+    // The browser now holds the cleared login cookie.
+    const second = await callback(callbackUrl, { cbb_teacher_login: cleared.value });
+
+    expectLoginFailed(second);
+  });
+
   it("signs the teacher in with a 12-hour HttpOnly, Secure, SameSite=Lax cookie and lands on the admin", async () => {
     const { authorizeUrl, loginCookie } = await startLogin();
 

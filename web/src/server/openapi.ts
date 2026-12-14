@@ -50,9 +50,10 @@ export function studentOpenApi(apiBaseUrl: string) {
     openapi: "3.0.3",
     info: {
       title: "社團教室預約（學生用）",
-      version: "2.0.0",
+      version: "2.1.0",
       description:
-        "讓學生的 Agent 查看社團教室的可借格、預約、取消自己的預約，並把活動海報貼到自己的預約上。" +
+        "讓學生的 Agent 查看社團教室的可借格、預約、取消自己的預約，並把活動海報貼到自己的預約上；" +
+        "也可以查看社長行事曆：社長哪些日子、哪些時段有事。" +
         "身分由課堂金鑰決定（Agent Builder 以 OAuth 2.0 使用者授權取得），不需要也不接受學號或堂課代號；" +
         "所有操作都作用在課堂金鑰所屬課堂的堂課。錯誤一律回傳 { code, message }，message 可直接轉述給學生。",
     },
@@ -67,6 +68,40 @@ export function studentOpenApi(apiBaseUrl: string) {
             "回傳這個課堂的堂課的所有可借格（日期、時段、教室）與它是可借還是已借；已借的可借格附上預約者的顯示名稱。預約前先呼叫這個找出可借的 slot_id。",
           responses: {
             "200": { description: "這個課堂的堂課與它的可借格", content: json("SlotList") },
+            ...commonErrors,
+          },
+        },
+      },
+      "/president-calendar": {
+        get: {
+          operationId: "getPresidentCalendar",
+          summary: "查看這個課堂的堂課的社長行事曆",
+          description:
+            "回傳老師為這個課堂的堂課設定的社長行事曆：社長有事、不能參加社團活動的日子與時段。" +
+            "每一筆有日期、名稱與時段；all_day 為 true 表示整天有事，這時沒有時段。" +
+            "清單依日期排序，同一天整天有事的排在最前面，其他依開始時間排序。只能查看，不能修改。" +
+            "可用 from、to 限定日期範圍（兩端都包含在內）；都不給時回傳全部。",
+          parameters: [
+            {
+              name: "from",
+              in: "query",
+              required: false,
+              description: "範圍的第一天，格式 YYYY-MM-DD，這一天包含在內。不給表示不限定開始日期。",
+              schema: { type: "string", format: "date", example: "2026-12-17" },
+            },
+            {
+              name: "to",
+              in: "query",
+              required: false,
+              description: "範圍的最後一天，格式 YYYY-MM-DD，這一天包含在內。不給表示不限定結束日期。",
+              schema: { type: "string", format: "date", example: "2026-12-31" },
+            },
+          ],
+          responses: {
+            "200": { description: "這個課堂的堂課與它的社長行事曆", content: json("PresidentCalendar") },
+            "400": errorResponse(
+              "INVALID_REQUEST：from 或 to 不是 YYYY-MM-DD、日期不存在（例如 2026-02-30），或 from 晚於 to；message 說明是哪一個問題",
+            ),
             ...commonErrors,
           },
         },
@@ -239,6 +274,32 @@ export function studentOpenApi(apiBaseUrl: string) {
           properties: {
             session: { description: "這個課堂的堂課", allOf: [{ $ref: "#/components/schemas/Session" }] },
             slots: { type: "array", description: "可借格，依日期、時間、教室排序", items: { $ref: "#/components/schemas/Slot" } },
+          },
+        },
+        PresidentBusy: {
+          type: "object",
+          description: "社長行事曆裡的一筆社長有事：社長這一天（或這個時段）有事，不能參加社團活動",
+          required: ["id", "date", "all_day", "start", "end", "name"],
+          properties: {
+            id: { type: "string", format: "uuid", description: "社長有事的編號" },
+            date: { type: "string", description: "日期 YYYY-MM-DD", example: "2026-12-23" },
+            all_day: { type: "boolean", description: "true＝整天有事（start 與 end 為 null）；false＝只有 start 到 end 這個時段有事" },
+            start: { type: "string", nullable: true, description: "開始時間 HH:MM；整天有事時為 null", example: "13:00" },
+            end: { type: "string", nullable: true, description: "結束時間 HH:MM；整天有事時為 null", example: "15:00" },
+            name: { type: "string", description: "有什麼事，例如「社長出國比賽」" },
+          },
+        },
+        PresidentCalendar: {
+          type: "object",
+          description: "這個課堂的堂課與它的社長行事曆",
+          required: ["session", "busy"],
+          properties: {
+            session: { description: "這個課堂的堂課", allOf: [{ $ref: "#/components/schemas/Session" }] },
+            busy: {
+              type: "array",
+              description: "社長有事，依日期排序；同一天整天有事的排在最前面，其他依開始時間排序。沒有任何一筆時是空陣列",
+              items: { $ref: "#/components/schemas/PresidentBusy" },
+            },
           },
         },
         Booking: {

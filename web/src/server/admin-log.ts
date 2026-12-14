@@ -13,6 +13,8 @@ export type AdminAction =
   | "replaceSlots"
   | "setHold"
   | "releaseHold"
+  | "addPresidentBusy"
+  | "deletePresidentBusy"
   | "deletePoster"
   | "forceCancel"
   | "resetSession"

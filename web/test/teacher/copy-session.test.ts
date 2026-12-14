@@ -147,6 +147,50 @@ describe("複製堂課 leaves the source's 預約 behind and keeps the two 堂�
   });
 });
 
+describe("複製堂課 copies the 社長行事曆 (ADR 0009)", () => {
+  const busyPath = (id: string) => `/api/teacher/sessions/${id}/president-busy`;
+  const calendarOf = async (key: string) => {
+    const res = await app.request("GET", "/api/v1/president-calendar", { key });
+    expect(res.status).toBe(200);
+    return (await res.json()).busy as { id: string; date: string; start: string | null; end: string | null; name: string }[];
+  };
+
+  async function sourceWithBusy(): Promise<string> {
+    const source = await makeSource();
+    expect((await post(busyPath(source), { date: "2026-12-23", name: "社長出國比賽" })).status).toBe(201);
+    expect((await post(busyPath(source), { date: "2026-12-24", start: "13:00", end: "15:00", name: "社長看牙醫" })).status).toBe(201);
+    return source;
+  }
+
+  it("gives the new 堂課 every 社長有事 of the source, with new ids", async () => {
+    await sourceWithBusy();
+
+    const res = await copyInto(NEXT);
+
+    expect(res.status).toBe(201);
+    const sourceCalendar = await calendarOf(FAKE_KEYS.studentA);
+    const copyCalendar = await calendarOf(FAKE_KEYS.studentANextClassSession);
+    expect(copyCalendar).toEqual([
+      { id: expect.any(String), date: "2026-12-23", all_day: true, start: null, end: null, name: "社長出國比賽" },
+      { id: expect.any(String), date: "2026-12-24", all_day: false, start: "13:00", end: "15:00", name: "社長看牙醫" },
+    ]);
+    const sourceIds = new Set(sourceCalendar.map((b) => b.id));
+    expect(copyCalendar.some((b) => sourceIds.has(b.id))).toBe(false);
+  });
+
+  it("adding or deleting a 社長有事 in one 堂課 does not change the other", async () => {
+    const source = await sourceWithBusy();
+    const made = (await (await copyInto(NEXT)).json()).session;
+    const [copiedTrip] = await calendarOf(FAKE_KEYS.studentANextClassSession);
+
+    expect((await app.request("DELETE", `${busyPath(made.id)}/${copiedTrip.id}`, asTeacher())).status).toBeLessThan(300);
+    expect((await post(busyPath(source), { date: "2026-12-25", name: "社長聖誕晚會" })).status).toBe(201);
+
+    expect((await calendarOf(FAKE_KEYS.studentA)).map((b) => b.name)).toEqual(["社長出國比賽", "社長看牙醫", "社長聖誕晚會"]);
+    expect((await calendarOf(FAKE_KEYS.studentANextClassSession)).map((b) => b.name)).toEqual(["社長看牙醫"]);
+  });
+});
+
 describe("which 堂課 複製堂課 copies", () => {
   it("takes the latest earlier 課堂 of the same 班級 that has a 堂課", async () => {
     await createSession(app.db, { classId: 56, classSessionId: 700, name: "更早的堂課" });

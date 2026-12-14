@@ -4,7 +4,13 @@ import { isoOf, type RowTime } from "./db/rows";
 /** API 呼叫紀錄 data access. */
 
 /** Student actions, named like the OpenAPI operationIds. */
-export type StudentAction = "listSlots" | "listMyBookings" | "bookSlot" | "cancelBooking" | "writePoster";
+export type StudentAction =
+  | "listSlots"
+  | "listMyBookings"
+  | "bookSlot"
+  | "cancelBooking"
+  | "writePoster"
+  | "getPresidentCalendar";
 
 export type ApiCall = {
   id: number;

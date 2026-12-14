@@ -2,6 +2,7 @@ import { maskDisplayName } from "@/board/mask";
 import type { MonitorCall, MonitorRosterEntry, MonitorSnapshot } from "@/board/snapshot";
 import { apiCallsOf } from "./call-log";
 import type { Db } from "./db";
+import { presidentCalendarOf } from "./president-calendar";
 import { boardOf, sessionCols, toSession, type Session, type SessionRow } from "./sessions";
 import { rosterOf } from "./students";
 
@@ -27,7 +28,7 @@ export async function setDisplaySettings(
 }
 
 /**
- * Everything the 投影監看頁 shows for a 堂課: 看板, 名冊進度 and the newest API 呼叫紀錄.
+ * Everything the 投影監看頁 shows for a 堂課: 看板, 名冊進度, the newest API 呼叫紀錄 and the 社長行事曆.
  * With 遮蔽名稱 on, every 顯示名稱 is masked here, so full names never reach the projector.
  */
 export async function monitorSnapshot(db: Db, session: Session): Promise<MonitorSnapshot> {
@@ -35,6 +36,7 @@ export async function monitorSnapshot(db: Db, session: Session): Promise<Monitor
   const slots = await boardOf(db, session.id, { teacherView: true, withPosters: true });
   const roster = await rosterProgressOf(db, session.id);
   const calls = await recentCallsOf(db, session.id);
+  const presidentBusy = await presidentCalendarOf(db, session.id);
   return {
     session: { id: session.id, name: session.name, class_id: session.classId, paused: session.paused },
     settings: { mask_names: session.maskNames, auto_follow: session.autoFollow },
@@ -42,6 +44,8 @@ export async function monitorSnapshot(db: Db, session: Session): Promise<Monitor
     slots: slots.map((s) => (s.booked_by === undefined || s.held ? s : { ...s, booked_by: name(s.booked_by) })),
     roster: roster.map((r) => ({ ...r, display_name: name(r.display_name) })),
     calls: calls.map((c) => ({ ...c, display_name: name(c.display_name) })),
+    // A 社長有事 name is hidden whole (name: null), not masked like a student's name: it is the demo answer.
+    president_busy: presidentBusy.map((b) => (session.maskNames ? { ...b, name: null } : b)),
   };
 }
 

@@ -109,6 +109,7 @@ describe("GET /api/v1/openapi.json — 學生專用 OpenAPI", () => {
     ).toEqual([
       "DELETE /bookings/{id} cancelBooking",
       "GET /bookings listMyBookings",
+      "GET /president-calendar getPresidentCalendar",
       "GET /slots listSlots",
       "POST /bookings bookSlot",
       "POST /bookings/{id}/poster writePoster",
@@ -175,6 +176,40 @@ describe("GET /api/v1/openapi.json — 學生專用 OpenAPI", () => {
     expect(op.description).toContain("Unicode");
     expect(op.description).toMatch(/組合.*emoji.*多個字/);
     expect(op.description).not.toMatch(/emoji 都各算 1 字/);
+  });
+
+  it("describes the 社長行事曆 as data only: getPresidentCalendar, PresidentCalendar and PresidentBusy, version 2.1.0", async () => {
+    const doc = (await fetchDoc()) as Doc & { info: { version: string; description: string } };
+
+    expect(doc.info.version).toBe("2.1.0");
+    expect(doc.info.description).toContain("社長行事曆");
+    const op = doc.paths["/president-calendar"].get;
+    expect(op.operationId).toBe("getPresidentCalendar");
+    expect(JSON.stringify(op.responses["200"])).toContain("#/components/schemas/PresidentCalendar");
+    expect(doc.components.schemas.PresidentCalendar).toMatchObject({ required: ["session", "busy"] });
+    expect(doc.components.schemas.PresidentBusy).toMatchObject({
+      required: ["id", "date", "all_day", "start", "end", "name"],
+    });
+    expect(JSON.stringify(doc.components.schemas.PresidentBusy)).toContain("整天");
+  });
+
+  it("describes the optional from and to of getPresidentCalendar, and its 400 INVALID_REQUEST", async () => {
+    const op = (await fetchDoc()).paths["/president-calendar"].get;
+    const params = (op.parameters ?? []) as { name: string; in: string; required?: boolean; schema: Json }[];
+
+    expect(params.map((p) => [p.name, p.in, p.required ?? false])).toEqual([
+      ["from", "query", false],
+      ["to", "query", false],
+    ]);
+    for (const p of op.parameters ?? []) {
+      expect(p.description).toContain("YYYY-MM-DD");
+      expect(p.description).toContain("包含");
+    }
+    for (const p of params) expect(p.schema).toMatchObject({ type: "string", format: "date" });
+    const bad = JSON.stringify(op.responses["400"]);
+    expect(bad).toContain("INVALID_REQUEST");
+    expect(bad).toContain("不存在");
+    expect(bad).toMatch(/from.*晚於.*to/);
   });
 
   it("declares Bearer auth for every operation", async () => {

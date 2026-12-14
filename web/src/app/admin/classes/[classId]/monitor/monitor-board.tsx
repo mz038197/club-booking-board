@@ -10,13 +10,26 @@ import type { BoardSlot } from "@/board/types";
 import { cellDialogFor, type CellAction, type CellDialogContent } from "@/board/cell-dialog";
 import { CellDialog } from "@/components/board/CellDialog";
 import { CLASS_SESSION_READ_ONLY_NOTICE } from "@/client/api-answer";
+import type { PresidentBusyActions } from "@/components/board/PresidentBusyDay";
+import { teacherApi } from "../../../teacher-api";
+
+/** Runs one teacher call; the server's message when it fails, null when it worked. */
+async function sendBusy(call: () => Promise<unknown>): Promise<string | null> {
+  try {
+    await call();
+    return null;
+  } catch (e) {
+    return e instanceof Error ? e.message : "連線中斷，請再試一次";
+  }
+}
 
 /**
  * The 投影監看頁: the live board on the monitor endpoint, plus the teacher-only
- * 投影顯示設定, 教師保留 (設保留／解除保留 under each 日展開 cell) and 刪除海報
- * (under a 預約's 海報). When the 課堂 ends (403), the board stops and the page re-renders
- * to show 「課堂已結束」. `readOnly` (an 已結束 課堂, ADR 0008) shows only the board: no
- * setting is saved and no cell action is offered.
+ * 投影顯示設定, 教師保留 (設保留／解除保留 under each 日展開 cell), 刪除海報
+ * (under a 預約's 海報) and 社長有事 add and delete (in the 日展開, ADR 0009). When the 課堂
+ * ends (403), the board stops and the page re-renders to show 「課堂已結束」. `readOnly` (an
+ * 已結束 課堂, ADR 0008) shows only the board: no setting is saved and no cell or 社長有事
+ * action is offered.
  */
 export function MonitorBoard({
   classId,
@@ -96,6 +109,13 @@ export function MonitorBoard({
     }
   };
 
+  const busyPath = `/api/teacher/sessions/${sessionId}/president-busy`;
+  /** 社長有事 add and delete (ADR 0009): each returns the server's reason when it fails. */
+  const presidentBusyActions: PresidentBusyActions = {
+    add: (input) => sendBusy(() => teacherApi("POST", busyPath, input)),
+    remove: (busy) => sendBusy(() => teacherApi("DELETE", `${busyPath}/${busy.id}`)),
+  };
+
   return (
     <>
       {pending ? (
@@ -128,6 +148,7 @@ export function MonitorBoard({
             </button>
           ) : null;
         }}
+        presidentBusyActions={readOnly ? undefined : presidentBusyActions}
         controls={
           <>
             {cellError ? (

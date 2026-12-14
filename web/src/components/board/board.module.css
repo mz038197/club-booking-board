@@ -634,3 +634,79 @@
     animation: none;
   }
 }
+
+/* ---------- 社長有事 (ADR 0009): a marker on the 日格, not an 教室色塊 ---------- */
+.busyMark {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  padding: 0 2px;
+  border-radius: 3px;
+  background: var(--warning-text);
+  color: var(--surface);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.busyDay {
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+}
+.busyDay h3 {
+  font-size: 16px;
+  font-weight: 600;
+}
+.busyList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+.busyList li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.busyTime {
+  min-width: 96px;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.busyDelete {
+  margin-left: auto;
+  padding: 0 10px;
+  border: 1px solid var(--danger);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--danger) !important;
+  font-size: 12px;
+  cursor: pointer;
+}
+.busyDelete:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+.busyForm {
+  display: grid;
+  gap: 6px;
+  max-width: 360px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.busyError {
+  font-size: 12px;
+  color: var(--danger);
+}
+.busyMarkKey {
+  display: inline-block;
+  padding: 0 2px;
+  border-radius: 3px;
+  background: var(--warning-text);
+  color: var(--surface);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.3;
+  vertical-align: middle;
+}

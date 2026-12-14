@@ -17,6 +17,7 @@ import { parseSlotId } from "@/board/slotId";
 import type { BoardSnapshot, MonitorCall, MonitorRosterEntry } from "@/board/snapshot";
 import type { BoardSlot } from "@/board/types";
 import { answerMessage } from "@/client/api-answer";
+import { PresidentBusyDay, type PresidentBusyActions } from "./PresidentBusyDay";
 import s from "./board.module.css";
 
 /**
@@ -39,6 +40,11 @@ export type LiveBoardProps = {
   controls?: ReactNode;
   /** Teacher-only control under each 日展開 cell (e.g. 設保留／解除保留); `refresh` re-polls now. */
   cellAction?: (slot: BoardSlot, refresh: () => void) => ReactNode;
+  /**
+   * Teacher-only 社長有事 add and delete in the 日展開; the board re-polls after each. The
+   * 社長有事 list and 日格 markers show whenever the source sends `president_busy`.
+   */
+  presidentBusyActions?: PresidentBusyActions;
   /** Called when the source answers 401 (the monitor sends the teacher to the 首頁). */
   onUnauthorized?: () => void;
   /** Called (and polling stops) when the source answers 404 (the 分享連結 expired or was closed). */
@@ -64,6 +70,7 @@ export function LiveBoard({
   onFollowChange,
   controls,
   cellAction,
+  presidentBusyActions,
   onUnauthorized,
   onNotFound,
   onForbidden,
@@ -214,6 +221,21 @@ export function LiveBoard({
   const chip = (room: string) => ({ ["--chip" as string]: roomChipColor(room, rooms) }) as CSSProperties;
   const booked = slots.filter((x) => x.status === "booked").length;
   const hasFeed = snap?.calls !== undefined;
+  const presidentBusy = snap?.president_busy;
+  const busyDates = presidentBusy ? new Set(presidentBusy.map((b) => b.date)) : undefined;
+  /** The actions, each followed by a re-poll so the 日展開 and 日格 show the change. */
+  const busyActions: PresidentBusyActions | undefined = presidentBusyActions && {
+    add: async (draft) => {
+      const failed = await presidentBusyActions.add(draft);
+      pollNowRef.current();
+      return failed;
+    },
+    remove: async (busy) => {
+      const failed = await presidentBusyActions.remove(busy);
+      pollNowRef.current();
+      return failed;
+    },
+  };
 
   return (
     <div className={`${s.root} ${hasFeed || !snap ? "" : s.noFeed}`}>
@@ -227,6 +249,7 @@ export function LiveBoard({
         {ym ? (
           <MiniCalendar
             slots={slots}
+            busyDates={busyDates}
             ym={ym}
             selected={selected}
             onMonth={(delta) => {
@@ -297,6 +320,15 @@ export function LiveBoard({
           cellAction={cellAction ? (slot) => cellAction(slot, () => pollNowRef.current()) : undefined}
         />
 
+        {presidentBusy && selected ? (
+          <PresidentBusyDay
+            key={selected}
+            date={selected}
+            busy={presidentBusy.filter((b) => b.date === selected)}
+            actions={busyActions}
+          />
+        ) : null}
+
         {snap?.roster ? <RosterProgress roster={snap.roster} chip={chip} /> : null}
       </main>
 
@@ -311,12 +343,15 @@ export function LiveBoard({
 
 function MiniCalendar({
   slots,
+  busyDates,
   ym,
   selected,
   onMonth,
   onDay,
 }: {
   slots: BoardSlot[];
+  /** Days with a 社長有事; undefined when the source does not send the 社長行事曆 */
+  busyDates?: Set<string>;
   ym: YearMonth;
   selected: string | null;
   onMonth: (delta: number) => void;
@@ -349,6 +384,7 @@ function MiniCalendar({
         {month.days.map((d) => {
           const full = d.hasSlots && d.openCount === 0;
           const isSel = d.date === selected;
+          const busy = busyDates?.has(d.date) ?? false;
           return (
             <button
               key={d.date}
@@ -356,15 +392,28 @@ function MiniCalendar({
               className={`${s.mday} ${isSel ? s.mdaySel : ""} ${d.hasSlots ? "" : s.mdayEmpty}`}
               onClick={() => onDay(d.date)}
               aria-pressed={isSel}
-              aria-label={`${d.date} 可借 ${d.openCount}，已借 ${d.bookedCount}`}
+              aria-label={`${d.date} 可借 ${d.openCount}，已借 ${d.bookedCount}${busy ? "，社長有事" : ""}`}
+              title={busy ? "社長有事" : undefined}
             >
               {Number(d.date.slice(-2))}
               {d.hasSlots ? <span className={`${s.dot} ${full ? s.dotFull : ""}`} aria-hidden="true" /> : null}
+              {busy ? (
+                <span className={s.busyMark} aria-hidden="true">
+                  社
+                </span>
+              ) : null}
             </button>
           );
         })}
       </div>
-      <p className={`${s.muted} ${s.miniFoot}`}>● 有可借格　○ 已借滿</p>
+      <p className={`${s.muted} ${s.miniFoot}`}>
+        ● 有可借格　○ 已借滿
+        {busyDates ? (
+          <>
+            　<span className={s.busyMarkKey}>社</span> 社長有事
+          </>
+        ) : null}
+      </p>
     </div>
   );
 }

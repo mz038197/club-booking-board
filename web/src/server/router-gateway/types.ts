@@ -82,7 +82,7 @@ export type TeacherLoginStart = {
   state: string;
   /** PKCE S256 challenge of the verifier kept in the login cookie. */
   codeChallenge: string;
-  /** New for each sign-in; kept in the login cookie, then checked in the ID token (router ADR 0110). */
+  /** New for each login; kept in the login cookie, then checked in the ID token (router ADR 0110). */
   nonce: string;
 };
 

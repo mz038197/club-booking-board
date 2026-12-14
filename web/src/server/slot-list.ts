@@ -13,7 +13,8 @@ const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 const bad = (message: string) => new ApiError(400, "INVALID_REQUEST", message);
 
-function isRealDate(value: unknown): value is string {
+/** Whether `value` is a YYYY-MM-DD date that exists on the calendar (not 2026-02-30). */
+export function isRealDate(value: unknown): value is string {
   if (typeof value !== "string" || !DATE.test(value)) return false;
   const d = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;

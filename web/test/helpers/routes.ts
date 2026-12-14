@@ -12,6 +12,7 @@ export const ROUTES: Record<string, () => Promise<RouteModule>> = {
   "/api/v1/bookings/:id": () => import("@/app/api/v1/bookings/[id]/route"),
   "/api/v1/openapi.json": () => import("@/app/api/v1/openapi.json/route"),
   "/api/v1/bookings/:id/poster": () => import("@/app/api/v1/bookings/[id]/poster/route"),
+  "/api/v1/president-calendar": () => import("@/app/api/v1/president-calendar/route"),
   "/auth/login": () => import("@/app/auth/login/route"),
   "/auth/callback": () => import("@/app/auth/callback/route"),
   "/auth/logout": () => import("@/app/auth/logout/route"),
@@ -40,6 +41,9 @@ export const ROUTES: Record<string, () => Promise<RouteModule>> = {
   "/api/teacher/sessions/:id/display-settings": () =>
     import("@/app/api/teacher/sessions/[id]/display-settings/route"),
   "/api/teacher/sessions/:id/share-link": () => import("@/app/api/teacher/sessions/[id]/share-link/route"),
+  "/api/teacher/sessions/:id/president-busy": () => import("@/app/api/teacher/sessions/[id]/president-busy/route"),
+  "/api/teacher/sessions/:id/president-busy/:busyId": () =>
+    import("@/app/api/teacher/sessions/[id]/president-busy/[busyId]/route"),
   "/api/share/:token": () => import("@/app/api/share/[token]/route"),
 };
 

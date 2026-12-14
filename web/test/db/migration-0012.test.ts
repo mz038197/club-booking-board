@@ -78,7 +78,8 @@ describe.each(backends)("migration 0012 on %s", (_, open, enabled) => {
     try {
       await seedOldSchema(db);
 
-      expect(await migrate(db)).toEqual([TARGET]);
+      // 0012 runs first; later migrations (0013 onwards) follow it.
+      expect((await migrate(db))[0]).toBe(TARGET);
 
       for (const table of [
         "sessions",

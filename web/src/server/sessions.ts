@@ -139,8 +139,8 @@ async function copySourceAmong(
 
 /**
  * 複製堂課 (ADR 0007): creates the 堂課 of a 課堂 from the 堂課 of the previous 課堂 of
- * the same 班級 (`copySourceFor`). It takes the 可借清單, 教師保留, 預約規則 and
- * 投影顯示設定; never the 預約, 海報, 名冊 or 暫停. The two 堂課 share no rows.
+ * the same 班級 (`copySourceFor`). It takes the 可借清單, 教師保留, 社長行事曆, 預約規則
+ * and 投影顯示設定; never the 預約, 海報, 名冊 or 暫停. The two 堂課 share no rows.
  * All in one transaction. The caller checks that the 課堂 is 進行中 and belongs to `classId`.
  * Throws 400 INVALID_REQUEST when there is no source, 409 CONFLICT when the 課堂 already has a 堂課.
  */
@@ -175,6 +175,11 @@ export async function copySession(
       `INSERT INTO slot_holds (session_id, slot_id, name, created_at)
        SELECT $1, slot_id, name, $3 FROM slot_holds WHERE session_id = $2`,
       [row.id, source.id, input.now],
+    );
+    await tx.query(
+      `INSERT INTO president_busy (session_id, date, start_time, end_time, name, created_at)
+       SELECT $1, date, start_time, end_time, name, created_at FROM president_busy WHERE session_id = $2`,
+      [row.id, source.id],
     );
     return toSession(row);
   });

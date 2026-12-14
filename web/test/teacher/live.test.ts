@@ -352,6 +352,20 @@ describe("POST /api/teacher/sessions/:id/reset — 重置堂課", () => {
     });
   });
 
+  it("keeps the 社長行事曆, like the 教師保留 (ADR 0009)", async () => {
+    const busyPath = `/api/teacher/sessions/${sessionId}/president-busy`;
+    await app.request("POST", busyPath, { ...as(), body: { date: "2026-12-23", name: "社長出國比賽" } });
+    await app.request("POST", busyPath, { ...as(), body: { date: "2026-12-24", start: "13:00", end: "15:00", name: "社長看牙醫" } });
+    const calendar = async () =>
+      (await (await app.request("GET", "/api/v1/president-calendar", { key: FAKE_KEYS.studentA })).json()).busy;
+    const before = await calendar();
+    expect(before).toHaveLength(2);
+
+    expect((await app.request("POST", `/api/teacher/sessions/${sessionId}/reset`, as())).status).toBe(204);
+
+    expect(await calendar()).toEqual(before);
+  });
+
   it("keeps 暫停 and the 預約規則", async () => {
     const rules = { per_student_limit: 2 };
     await app.request("PUT", `/api/teacher/sessions/${sessionId}/rules`, { ...as(), body: rules });

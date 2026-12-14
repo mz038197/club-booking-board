@@ -192,6 +192,8 @@ export function createRouterGateway(options: RouterGatewayOptions): RouterGatewa
       if (typeof issuer !== "string" || typeof tokenEndpoint !== "string" || typeof jwksUri !== "string") {
         return unavailable("discovery: unreadable answer");
       }
+      // The configured router URL is the expected issuer, not discovery (router ADR 0110).
+      if (issuer !== baseUrl) return refused("discovery issuer is not ROUTER_URL");
 
       const token = await exchange(tokenEndpoint, {
         method: "POST",
@@ -217,7 +219,7 @@ export function createRouterGateway(options: RouterGatewayOptions): RouterGatewa
       if (!Array.isArray(jwks.keys)) return unavailable("jwks: unreadable answer");
 
       const claims = verifyIdToken(idToken, {
-        issuer,
+        issuer: baseUrl,
         audience: clientId,
         now: now(),
         keys: jwks.keys as JsonWebKey[],

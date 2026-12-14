@@ -272,3 +272,52 @@ describe("PATCH /api/teacher/sessions/:id/display-settings — 投影顯示設�
     expect((await (await monitor(session.id)).json()).settings.mask_names).toBe(true);
   });
 });
+
+function addBusy(sessionId: string, body: unknown) {
+  return app.request("POST", `/api/teacher/sessions/${sessionId}/president-busy`, {
+    cookies: teacherCookie(app, teacher),
+    body,
+  });
+}
+
+describe("GET /api/teacher/sessions/:id/monitor — 社長行事曆", () => {
+  it("lists every 社長有事 of the 堂課, with the same fields as the student API", async () => {
+    app = await setupTestApp();
+    const session = await classWithSession();
+    await addBusy(session.id, { date: "2026-12-24", start: "13:00", end: "15:00", name: "社長看牙醫" });
+    await addBusy(session.id, { date: "2026-12-23", name: "社長出國比賽" }); // a day with no 可借格
+
+    const { president_busy } = await (await monitor(session.id)).json();
+    const student = await (await app.request("GET", "/api/v1/president-calendar", { key: FAKE_KEYS.studentA })).json();
+
+    expect(president_busy).toEqual([
+      { id: expect.any(String), date: "2026-12-23", all_day: true, start: null, end: null, name: "社長出國比賽" },
+      { id: expect.any(String), date: "2026-12-24", all_day: false, start: "13:00", end: "15:00", name: "社長看牙醫" },
+    ]);
+    expect(president_busy).toEqual(student.busy);
+  });
+
+  it("sends an empty list for a 堂課 with no 社長有事", async () => {
+    app = await setupTestApp();
+    const session = await classWithSession();
+
+    expect((await (await monitor(session.id)).json()).president_busy).toEqual([]);
+  });
+
+  it("sends name: null for every 社長有事 when 遮蔽名稱 is on, so the demo answer never reaches the projector", async () => {
+    app = await setupTestApp();
+    const session = await classWithSession();
+    await addBusy(session.id, { date: "2026-12-23", name: "社長出國比賽" });
+    await addBusy(session.id, { date: "2026-12-24", start: "13:00", end: "15:00", name: "社長看牙醫" });
+    await setDisplay(session.id, { mask_names: true });
+
+    const snap = await (await monitor(session.id)).json();
+
+    expect(snap.president_busy).toEqual([
+      { id: expect.any(String), date: "2026-12-23", all_day: true, start: null, end: null, name: null },
+      { id: expect.any(String), date: "2026-12-24", all_day: false, start: "13:00", end: "15:00", name: null },
+    ]);
+    expect(JSON.stringify(snap)).not.toContain("社長出國比賽");
+    expect(JSON.stringify(snap)).not.toContain("社長看牙醫");
+  });
+});

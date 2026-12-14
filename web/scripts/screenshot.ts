@@ -2,8 +2,9 @@
  * npm run screenshot -- --path <page> --out <file.png> [--as teacher] [--theme light|dark|both]
  *
  * Shoots a page of the running app (see docs/agents/run-locally.md) with headless Chrome.
- * With --as, it first logs in through the fake router (ROUTER_GATEWAY=fake). The browser is
- * always closed, also when a step fails; if close fails, it is stopped by its PID, never by name.
+ * With --as, it first logs in through the fake router (ROUTER_GATEWAY=fake). It always closes
+ * the browser, also when a step fails. If the close fails, it stops the browser by its PID, never by name.
+ * Exit codes: 0 = done, 1 = the shot failed, 2 = bad arguments.
  */
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -54,7 +55,7 @@ async function shoot(options: ScreenshotOptions): Promise<string[]> {
         await page.evaluate(() => document.fonts.ready);
         const out = resolve(shot.out);
         mkdirSync(dirname(out), { recursive: true });
-        await page.screenshot({ path: out as `${string}.png`, fullPage: options.fullPage });
+        await page.screenshot({ path: out as `${string}.png`, fullPage: options.fullPage }); // resolve() keeps .png
         written.push(out);
       }
       return written;

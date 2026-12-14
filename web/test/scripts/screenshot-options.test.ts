@@ -62,6 +62,7 @@ describe("parseScreenshotArgs", () => {
     [["--path", "/", "--out", "a.png", "--as", "principal"], /teacher, otherTeacher, noClasses, admin/],
     [["--path", "/", "--out", "a.png", "--theme", "sepia"], /light, dark, both/],
     [["--path", "/", "--out", "a.png", "--width", "wide"], /--width/],
+    [["--path", "/", "--out", "shots/monitor.jpg"], /\.png/],
   ])("refuses %j", (argv, message) => {
     expect(() => parseScreenshotArgs(argv, {})).toThrow(message);
   });

@@ -8,15 +8,15 @@ export type ClosableBrowser = {
 };
 
 export type WithBrowserOptions = {
-  /** Stops a process tree by its PID. Default: taskkill /PID /T /F on Windows, SIGKILL elsewhere. */
+  /** Stops the browser by its PID. Default: killByPid. */
   kill?: (pid: number) => void;
   /** How long close() may take before the browser is stopped by its PID. Default 10 s. */
   closeTimeoutMs?: number;
 };
 
 /**
- * Stops a process (and on Windows its child processes) by its PID.
- * Never by the program name: other sessions run Chrome too.
+ * Stops a process by its PID: on Windows with its child processes (taskkill /T), elsewhere
+ * only that process (SIGKILL). Never by the program name: other sessions run Chrome too.
  */
 export function killByPid(pid: number): void {
   try {

@@ -359,6 +359,7 @@
 }
 /* 海報 on a 已借 cell (日展開): title + body clamped; the full text is in the cell's tooltip */
 .poster {
+  position: relative;
   display: grid;
   gap: 2px;
   max-width: 220px;
@@ -407,7 +408,9 @@
   letter-spacing: 0.05em;
   opacity: 0.9;
 }
-.cellAction {
+/* .cellAction.cellAction outranks `.root button { font: inherit }`. A bare .cellAction lost to
+   it, so 設保留／解除保留 took the 已借 cell's 20px font. */
+.cellAction.cellAction {
   display: block;
   margin: 4px auto 0;
   padding: 0 8px;
@@ -416,10 +419,48 @@
   background: transparent;
   color: inherit;
   font-size: 11px;
+  line-height: 1.6;
   cursor: pointer;
 }
 .cellAction:disabled {
   opacity: 0.5;
+  cursor: wait;
+}
+/* 刪除海報: a small × dot on the 海報 card's top-right corner. The button is a 24×24px hit
+   area (WCAG 2.5.8); the dot inside it is the visible part. Red on hover and keyboard focus. */
+.posterDelete.posterDelete {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted-fg);
+  cursor: pointer;
+}
+.posterDeleteDot {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
+}
+.posterDelete:hover .posterDeleteDot,
+.posterDelete:focus-visible .posterDeleteDot {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--surface);
+}
+.posterDelete:disabled {
+  opacity: 0.4;
   cursor: wait;
 }
 .dialog {

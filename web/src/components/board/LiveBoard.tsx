@@ -40,6 +40,8 @@ export type LiveBoardProps = {
   controls?: ReactNode;
   /** Teacher-only control under each 日展開 cell (e.g. 設保留／解除保留); `refresh` re-polls now. */
   cellAction?: (slot: BoardSlot, refresh: () => void) => ReactNode;
+  /** Teacher-only control in the corner of a 日展開 cell's 海報 card (刪除海報); `refresh` re-polls now. */
+  posterAction?: (slot: BoardSlot, refresh: () => void) => ReactNode;
   /**
    * Teacher-only 社長有事 add and delete in the 日展開; the board re-polls after each. The
    * 社長有事 list and 日格 markers show whenever the source sends `president_busy`.
@@ -70,6 +72,7 @@ export function LiveBoard({
   onFollowChange,
   controls,
   cellAction,
+  posterAction,
   presidentBusyActions,
   onUnauthorized,
   onNotFound,
@@ -315,6 +318,7 @@ export function LiveBoard({
           flash={flash}
           loading={!snap}
           cellAction={cellAction ? (slot) => cellAction(slot, () => pollNowRef.current()) : undefined}
+          posterAction={posterAction ? (slot) => posterAction(slot, () => pollNowRef.current()) : undefined}
         />
 
         {presidentBusy && selected ? (
@@ -423,6 +427,7 @@ function DayMatrix({
   flash,
   loading,
   cellAction,
+  posterAction,
 }: {
   slots: BoardSlot[];
   selected: string | null;
@@ -431,6 +436,7 @@ function DayMatrix({
   flash: { ids: Set<string>; key: number } | null;
   loading: boolean;
   cellAction?: (slot: BoardSlot) => ReactNode;
+  posterAction?: (slot: BoardSlot) => ReactNode;
 }) {
   if (loading) return <div className={`${s.card} ${s.empty} ${s.muted}`}>載入看板…</div>;
   const day = selected ? dayExpandSlots(slots, selected) : [];
@@ -488,6 +494,7 @@ function DayMatrix({
                         {x.club?.trim() ? <span className={s.posterClub}>{x.club.trim()}</span> : null}
                         <strong className={s.posterTitle}>{x.poster.title}</strong>
                         <span className={s.posterBody}>{x.poster.body}</span>
+                        {posterAction?.(x)}
                       </div>
                     ) : null}
                     {isNew ? <span className={s.newBadge}>剛預約！</span> : null}

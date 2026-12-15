@@ -15,6 +15,11 @@ export type CellDialogContent = {
   /** Only 設保留 asks for text: the optional 保留 name. */
   nameField?: { label: string; placeholder: string };
   confirmLabel: string;
+  /**
+   * The accessible name of the cell's trigger button: its action and which cell. It starts
+   * with the visible text, so a voice user can still say the visible text.
+   */
+  triggerLabel: string;
   /** The confirm button is styled destructive (刪除海報). */
   danger: boolean;
 };
@@ -31,6 +36,7 @@ export function cellDialogFor(slot: BoardSlot): CellDialogContent | null {
       title: `解除 ${where} 的保留？`,
       message: "學生就能預約這一格。",
       confirmLabel: "解除保留",
+      triggerLabel: `解除保留（${where}）`,
       danger: false,
     };
   }
@@ -41,6 +47,7 @@ export function cellDialogFor(slot: BoardSlot): CellDialogContent | null {
       message: "學生與 Agent 會看到這一格已借。",
       nameField: { label: `學生看到的名字（選填，空白顯示「${DEFAULT_HOLD_NAME}」）`, placeholder: DEFAULT_HOLD_NAME },
       confirmLabel: "設保留",
+      triggerLabel: `設保留（${where}）`,
       danger: false,
     };
   }
@@ -50,6 +57,7 @@ export function cellDialogFor(slot: BoardSlot): CellDialogContent | null {
       title: `刪除 ${where} 的海報？`,
       message: `「${slot.poster.title}」會從看板撤下，預約會保留。`,
       confirmLabel: "刪除海報",
+      triggerLabel: `刪除海報（${where}）`,
       danger: true,
     };
   }

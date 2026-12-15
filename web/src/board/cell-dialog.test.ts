@@ -20,6 +20,7 @@ describe("cellDialogFor — 日展開的確認對話框", () => {
       message: "學生與 Agent 會看到這一格已借。",
       nameField: { label: "學生看到的名字（選填，空白顯示「保留」）", placeholder: "保留" },
       confirmLabel: "設保留",
+      triggerLabel: "設保留（301 13:10–15:00）",
       danger: false,
     });
   });
@@ -30,6 +31,7 @@ describe("cellDialogFor — 日展開的確認對話框", () => {
       title: "解除 301 13:10–15:00 的保留？",
       message: "學生就能預約這一格。",
       confirmLabel: "解除保留",
+      triggerLabel: "解除保留（301 13:10–15:00）",
       danger: false,
     });
   });
@@ -45,6 +47,7 @@ describe("cellDialogFor — 日展開的確認對話框", () => {
       title: "刪除 301 13:10–15:00 的海報？",
       message: "「熱舞社招生」會從看板撤下，預約會保留。",
       confirmLabel: "刪除海報",
+      triggerLabel: "刪除海報（301 13:10–15:00）",
       danger: true,
     });
   });

@@ -26,7 +26,7 @@ async function sendBusy(call: () => Promise<unknown>): Promise<string | null> {
 /**
  * The 投影監看頁: the live board on the monitor endpoint, plus the teacher-only
  * 投影顯示設定, 教師保留 (設保留／解除保留 under each 日展開 cell), 刪除海報
- * (under a 預約's 海報) and 社長有事 add and delete (in the 日展開, ADR 0009). When the 課堂
+ * (a small × on the corner of a 預約's 海報 card) and 社長有事 add and delete (in the 日展開, ADR 0009). When the 課堂
  * ends (403), the board stops and the page re-renders to show 「課堂已結束」. `readOnly` (an
  * 已結束 課堂, ADR 0008) shows only the board: no setting is saved and no cell or 社長有事
  * action is offered.
@@ -137,16 +137,39 @@ export function MonitorBoard({
         onForbidden={() => router.refresh()}
         cellAction={readOnly ? undefined : (slot, refresh) => {
           const dialog = cellDialogFor(slot);
-          return dialog ? (
+          // 刪除海報 sits on the 海報 card (posterAction), not under the cell.
+          if (!dialog || dialog.action === "deletePoster") return null;
+          return (
             <button
               type="button"
               className={s.cellAction}
+              aria-label={dialog.triggerLabel}
               disabled={cellBusy === slot.slot_id}
               onClick={() => setPending({ slot, dialog, refresh })}
             >
               {dialog.confirmLabel}
             </button>
-          ) : null;
+          );
+        }}
+        posterAction={readOnly ? undefined : (slot, refresh) => {
+          const dialog = cellDialogFor(slot);
+          if (dialog?.action !== "deletePoster") return null;
+          return (
+            <button
+              type="button"
+              className={s.posterDelete}
+              aria-label={dialog.triggerLabel}
+              title={dialog.confirmLabel}
+              disabled={cellBusy === slot.slot_id}
+              onClick={() => setPending({ slot, dialog, refresh })}
+            >
+              <span className={s.posterDeleteDot} aria-hidden="true">
+                <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" focusable="false">
+                  <path d="M6 6l12 12M18 6L6 18" />
+                </svg>
+              </span>
+            </button>
+          );
         }}
         presidentBusyActions={readOnly ? undefined : presidentBusyActions}
         controls={

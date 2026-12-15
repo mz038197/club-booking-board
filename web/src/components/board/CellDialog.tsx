@@ -10,6 +10,7 @@ import s from "./board.module.css";
  * In-page modal for a 日展開 cell action, replacing window.prompt/confirm (which block
  * the page and can't be driven by automation). A native <dialog> shown with showModal():
  * focus stays inside, Esc and 取消 close it. 設保留 also asks for the optional name.
+ * When it closes, the focus goes back to the button that opened it.
  */
 export function CellDialog({
   content,
@@ -29,10 +30,16 @@ export function CellDialog({
 
   useEffect(() => {
     const dialog = ref.current;
+    // The opener: React removes the <dialog> from the page before this cleanup runs, so the
+    // browser's own focus return on close() does not happen, and the focus falls to <body>.
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (dialog && !dialog.open) dialog.showModal();
     // Focus after showModal(): an element inside a closed <dialog> can't take focus.
     firstFocus.current?.focus();
-    return () => dialog?.close();
+    return () => {
+      dialog?.close();
+      if (opener?.isConnected) opener.focus();
+    };
   }, []);
 
   return (

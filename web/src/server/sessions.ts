@@ -299,7 +299,8 @@ export async function addSlots(db: Db, sessionId: string, slots: SlotInput[]): P
 
 /**
  * 看板: every 可借格 of a 堂課 with its booking state and the booker's 顯示名稱.
- * A 教師保留 is 已借 with the 保留 name as the booker (ADR 0006); only with
+ * `club` is the 預約's 社團名稱 (none for an old 預約).
+ * A 教師保留 is 已借 with the 保留 name as the booker and the club (ADR 0006); only with
  * `teacherView` is it marked `held: true`, so students and agents never see a third state.
  * `withPosters` adds each 預約's 海報 (teacher monitor and 分享連結; the student's listSlots never carries them).
  */
@@ -316,13 +317,14 @@ export async function boardOf(
       end_time: string;
       room: string;
       display_name: string | null;
+      club: string | null;
       booked: boolean;
       held: boolean;
       hold_name: string | null;
     }
   >(
     `SELECT s.slot_id, s.date, s.start_time, s.end_time, s.room,
-            st.display_name, (b.id IS NOT NULL) AS booked,
+            st.display_name, b.club, (b.id IS NOT NULL) AS booked,
             (h.slot_id IS NOT NULL) AS held, h.name AS hold_name,
             p.title AS poster_title, p.body AS poster_body
        FROM slots s
@@ -338,13 +340,21 @@ export async function boardOf(
     const base = { slot_id: r.slot_id, date: r.date, start: r.start_time, end: r.end_time, room: r.room };
     if (r.booked) {
       const poster = withPosters ? posterOf(r) : null;
-      return { ...base, status: "booked", booked_by: r.display_name ?? "", ...(poster ? { poster } : {}) };
-    }
-    if (r.held) {
       return {
         ...base,
         status: "booked",
-        booked_by: r.hold_name ?? DEFAULT_HOLD_NAME,
+        booked_by: r.display_name ?? "",
+        ...(r.club !== null ? { club: r.club } : {}),
+        ...(poster ? { poster } : {}),
+      };
+    }
+    if (r.held) {
+      const name = r.hold_name ?? DEFAULT_HOLD_NAME;
+      return {
+        ...base,
+        status: "booked",
+        booked_by: name,
+        club: name,
         ...(teacherView ? { held: true as const } : {}),
       };
     }

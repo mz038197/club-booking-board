@@ -3,6 +3,7 @@ import type { RouterGateway } from "@/server/router-gateway";
 import { createFakeGateway } from "@/server/router-gateway/fake";
 import { addSlots, createSession } from "@/server/sessions";
 import { setupTestApp, type TestApp } from "../helpers/app";
+import { postBooking } from "../helpers/bookings";
 import { postgresTestUrl } from "../helpers/postgres-test-db";
 
 /**
@@ -28,8 +29,7 @@ const raceGateway: RouterGateway = {
   },
 };
 
-const book = (app: TestApp, key: string, slotId: string) =>
-  app.request("POST", "/api/v1/bookings", { key, body: { slot_id: slotId } });
+const book = (app: TestApp, key: string, slotId: string) => postBooking(app, key, slotId);
 
 describe.skipIf(!postgresTestUrl())("real Postgres: simultaneous 預約", () => {
   let app: TestApp;

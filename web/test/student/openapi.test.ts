@@ -7,6 +7,7 @@ import { apiCallsOf } from "@/server/call-log";
 import { FAKE_KEYS } from "@/server/router-gateway/fake";
 import { addSlots, createSession, setBookingRules } from "@/server/sessions";
 import { setupTestApp, type TestApp } from "../helpers/app";
+import { postBooking } from "../helpers/bookings";
 
 type Json = Record<string, unknown>;
 type Operation = {
@@ -130,10 +131,7 @@ describe("GET /api/v1/openapi.json — 學生專用 OpenAPI", () => {
       { date: "2026-12-09", start: "13:00", end: "14:00", room: "A101" },
       { date: "2026-12-09", start: "13:00", end: "14:00", room: "A102" },
     ]);
-    const other = await app.request("POST", "/api/v1/bookings", {
-      key: FAKE_KEYS.studentA,
-      body: { slot_id: "2026-12-09_13:00-14:00_A102" },
-    });
+    const other = await postBooking(app, FAKE_KEYS.studentA, "2026-12-09_13:00-14:00_A102");
     const bookingId = ((await other.json()) as { booking_id: string }).booking_id;
 
     // cancelBooking last: the operations before it (writePoster) need the 預約 to still exist.
@@ -212,6 +210,50 @@ describe("GET /api/v1/openapi.json — 學生專用 OpenAPI", () => {
     expect(bad).toMatch(/from.*晚於.*to/);
   });
 
+  it("tells the Agent that bookSlot needs a 社團名稱: required club, its example, and the 400 MISSING_CLUB / INVALID_CLUB", async () => {
+    const doc = await fetchDoc();
+
+    const request = doc.components.schemas.BookSlotRequest as {
+      required: string[];
+      properties: Record<string, { type: string; description: string; example?: unknown }>;
+    };
+    expect(request.required).toEqual(["slot_id", "club"]);
+    expect(request.properties.club).toMatchObject({ type: "string", example: "熱舞社" });
+    expect(request.properties.club.description).toContain("社團名稱");
+    expect(request.properties.club.description).toContain("必填");
+    expect(request.properties.club.description).toContain("20 字");
+    expect(request.properties.club.description).toContain("熱舞社");
+    const op = doc.paths["/bookings"].post;
+    expect(op.requestBody?.content["application/json"].example).toEqual({
+      slot_id: "2026-12-09_13:00-14:00_A101",
+      club: "熱舞社",
+    });
+    const bad = JSON.stringify(op.responses["400"]);
+    expect(bad).toContain("MISSING_CLUB");
+    expect(bad).toContain("INVALID_CLUB");
+  });
+
+  it("returns the 社團名稱 on every Booking, null for an old 預約", async () => {
+    const booking = (await fetchDoc()).components.schemas.Booking as {
+      required: string[];
+      properties: Record<string, { type: string; nullable?: boolean; description: string }>;
+    };
+
+    expect(booking.required).toContain("club");
+    expect(booking.properties.club).toMatchObject({ type: "string", nullable: true });
+    expect(booking.properties.club.description).toContain("社團名稱");
+  });
+
+  it("gives each Slot an optional club: the 社團名稱 of the 可借格, only when booked", async () => {
+    const schema = (await fetchDoc()).components.schemas.Slot as {
+      required: string[];
+      properties: Record<string, { type: string; description: string }>;
+    };
+
+    expect(schema.required).not.toContain("club");
+    expect(schema.properties.club).toEqual({ type: "string", description: "這格的社團名稱（只有 booked 時才可能有）" });
+  });
+
   it("declares Bearer auth for every operation", async () => {
     const doc = await fetchDoc();
 
@@ -236,6 +278,8 @@ describe("GET /api/v1/openapi.json — 學生專用 OpenAPI", () => {
         "NOT_FOUND",
         "LIMIT_REACHED",
         "INVALID_POSTER",
+        "MISSING_CLUB",
+        "INVALID_CLUB",
         "INVALID_REQUEST",
         "INTERNAL_ERROR",
       ].sort(),

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { FAKE_KEYS, FAKE_TEACHERS } from "@/server/router-gateway/fake";
 import { setupTestApp, type TestApp } from "../helpers/app";
+import { bookSlot } from "../helpers/bookings";
 import { teacherCookie } from "../helpers/teacher";
 
 let app: TestApp;
@@ -31,8 +32,7 @@ const slotIds = async (id = sessionId) => {
 };
 
 const book = async (slotId: string, key: string = FAKE_KEYS.studentA) => {
-  const res = await app.request("POST", "/api/v1/bookings", { key, body: { slot_id: slotId } });
-  expect(res.status).toBe(201);
+  await bookSlot(app, key, slotId);
 };
 
 const twoByTwo = {

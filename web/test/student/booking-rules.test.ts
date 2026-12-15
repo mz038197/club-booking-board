@@ -3,6 +3,7 @@ import type { RouterGateway } from "@/server/router-gateway";
 import { createFakeGateway, FAKE_KEYS, FAKE_TEACHERS } from "@/server/router-gateway/fake";
 import { addSlots, createSession, type Session } from "@/server/sessions";
 import { setupTestApp, type TestApp } from "../helpers/app";
+import { postBooking } from "../helpers/bookings";
 import { teacherCookie } from "../helpers/teacher";
 
 // 預約規則 (每人上限) and 暫停, as the student's Agent sees them.
@@ -37,8 +38,7 @@ afterEach(async () => {
 
 const asTeacher = () => ({ cookies: teacherCookie(app, FAKE_TEACHERS.teacher) });
 
-const book = (key: string, slotId: string) =>
-  app.request("POST", "/api/v1/bookings", { key, body: { slot_id: slotId } });
+const book = (key: string, slotId: string) => postBooking(app, key, slotId);
 
 async function setRules(rules: Record<string, unknown>) {
   const res = await app.request("PUT", `/api/teacher/sessions/${session.id}/rules`, {
@@ -176,7 +176,7 @@ describe("兩種 BOOKING_CLOSED", () => {
   it("have distinguishable messages (無堂課, 暫停)", async () => {
     await start();
     const noSession = await (
-      await app.request("POST", "/api/v1/bookings", { key: FAKE_KEYS.otherClass, body: { slot_id: A101 } })
+      await postBooking(app, FAKE_KEYS.otherClass, A101)
     ).json();
 
     await setPaused(true);

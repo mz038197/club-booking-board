@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { FAKE_KEYS } from "@/server/router-gateway/fake";
 import { addSlots, createSession, setBookingRules, type Session } from "@/server/sessions";
 import { setupTestApp, type TestApp } from "../helpers/app";
+import { bookSlot } from "../helpers/bookings";
 
 let app: TestApp;
 let session: Session;
@@ -24,9 +25,7 @@ afterEach(async () => {
 });
 
 async function book(slotId: string, key: string = FAKE_KEYS.studentA): Promise<string> {
-  const res = await app.request("POST", "/api/v1/bookings", { key, body: { slot_id: slotId } });
-  expect(res.status).toBe(201);
-  return ((await res.json()) as { booking_id: string }).booking_id;
+  return (await bookSlot(app, key, slotId)).booking_id;
 }
 
 async function writePoster(bookingId: string, poster = POSTER, key: string = FAKE_KEYS.studentA) {

@@ -12,6 +12,7 @@ import type { RouterGateway } from "@/server/router-gateway";
 import type { Db } from "@/server/db";
 import { addSlots, copySession, createSession } from "@/server/sessions";
 import { setupTestApp, type TestApp } from "../helpers/app";
+import { bookSlot } from "../helpers/bookings";
 import { teacherCookie } from "../helpers/teacher";
 
 /**
@@ -61,9 +62,7 @@ async function makeSource(): Promise<string> {
   expect((await post(`/api/teacher/sessions/${id}/slots/${encodeURIComponent(A102)}/hold`, { name: "社團幹部" }, "PUT")).status).toBe(200);
   expect((await post(`/api/teacher/sessions/${id}/rules`, { per_student_limit: 2 }, "PUT")).status).toBe(200);
   expect((await post(`/api/teacher/sessions/${id}/display-settings`, { mask_names: true }, "PATCH")).status).toBe(200);
-  const booked = await app.request("POST", "/api/v1/bookings", { key: FAKE_KEYS.studentA, body: { slot_id: A101 } });
-  expect(booked.status).toBe(201);
-  const bookingId = (await booked.json()).booking_id as string;
+  const bookingId = (await bookSlot(app, FAKE_KEYS.studentA, A101)).booking_id;
   const pinned = await app.request("POST", `/api/v1/bookings/${bookingId}/poster`, { key: FAKE_KEYS.studentA, body: POSTER });
   expect(pinned.status).toBe(200);
   return id;
@@ -92,7 +91,7 @@ describe("POST /api/teacher/classes/:classId/sessions with copy_previous — 複
     expect(detail.session.per_student_limit).toBe(2);
     expect(detail.slots).toEqual([
       { slot_id: A101, date: "2026-12-16", start: "12:10", end: "13:00", room: "A101", status: "open" },
-      { slot_id: A102, date: "2026-12-16", start: "12:10", end: "13:00", room: "A102", status: "booked", booked_by: "社團幹部" },
+      { slot_id: A102, date: "2026-12-16", start: "12:10", end: "13:00", room: "A102", status: "booked", booked_by: "社團幹部", club: "社團幹部" },
       { slot_id: A103, date: "2026-12-16", start: "12:10", end: "13:00", room: "A103", status: "open" },
     ]);
     const display = await app.request("GET", `/api/teacher/sessions/${made.id}/monitor`, asTeacher());

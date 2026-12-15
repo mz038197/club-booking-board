@@ -344,6 +344,19 @@
   color: var(--surface);
   font-size: 20px;
 }
+/* 社團名稱 above the 顯示名稱 in a 已借 cell; the 社團名稱 is never masked */
+.cellClub {
+  display: block;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.cellName {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  opacity: 0.9;
+}
 /* 海報 on a 已借 cell (日展開): title + body clamped; the full text is in the cell's tooltip */
 .poster {
   display: grid;
@@ -358,6 +371,12 @@
   font-size: 12px;
   font-weight: 400;
   line-height: 1.4;
+}
+/* 社團名稱 next to the 海報 */
+.posterClub {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted-fg);
 }
 .posterTitle {
   font-size: 13px;

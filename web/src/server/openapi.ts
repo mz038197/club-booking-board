@@ -6,9 +6,11 @@
  * Served at GET /api/v1/openapi.json and copied from the Agent Builder 設定 card.
  */
 
+import { MAX_CLUB_NAME_LENGTH } from "@/board/club-name";
 import { POSTER_BANNED_WORDS, POSTER_BODY_MAX, POSTER_BODY_MIN } from "./poster";
 
 const SLOT_ID_EXAMPLE = "2026-12-09_13:00-14:00_A101";
+const CLUB_EXAMPLE = "熱舞社";
 
 /** Every error code a student endpoint can answer with. */
 export const STUDENT_ERROR_CODES = [
@@ -22,6 +24,8 @@ export const STUDENT_ERROR_CODES = [
   "NOT_FOUND",
   "LIMIT_REACHED",
   "INVALID_POSTER",
+  "MISSING_CLUB",
+  "INVALID_CLUB",
   "INVALID_REQUEST",
   "INTERNAL_ERROR",
 ] as const;
@@ -121,7 +125,8 @@ export function studentOpenApi(apiBaseUrl: string) {
           operationId: "bookSlot",
           summary: "預約一個可借格",
           description:
-            "以 slot_id 預約這個課堂的堂課的一個可借格。一個可借格只能被一人預約；每人可預約的格數有上限。" +
+            "以 slot_id 預約這個課堂的堂課的一個可借格，並附上要借教室的社團名稱 club（必填）。" +
+            "一個可借格只能被一人預約；每人可預約的格數有上限。" +
             "堂課暫停時無法預約（403 BOOKING_CLOSED）。",
           requestBody: {
             required: true,
@@ -129,13 +134,18 @@ export function studentOpenApi(apiBaseUrl: string) {
             content: {
               "application/json": {
                 schema: { $ref: "#/components/schemas/BookSlotRequest" },
-                example: { slot_id: SLOT_ID_EXAMPLE },
+                example: { slot_id: SLOT_ID_EXAMPLE, club: CLUB_EXAMPLE },
               },
             },
           },
           responses: {
             "201": { description: "預約成功，回傳這筆預約", content: json("Booking") },
-            "400": errorResponse("INVALID_REQUEST：請求內容不是 JSON 或缺少 slot_id；INVALID_SLOT：這個課堂的堂課沒有這個可借格"),
+            "400": errorResponse(
+              "INVALID_REQUEST：請求內容不是 JSON、缺少 slot_id，或 club 不是文字；" +
+                "MISSING_CLUB：沒有附上社團名稱 club（或只有空白），請先問學生社團名稱；" +
+                `INVALID_CLUB：社團名稱超過 ${MAX_CLUB_NAME_LENGTH} 字，請縮短後再試；` +
+                "INVALID_SLOT：這個課堂的堂課沒有這個可借格。被拒絕的預約不會建立",
+            ),
             "401": errorRef("Unauthorized"),
             "403": errorRef("Forbidden"),
             "409": errorResponse("SLOT_TAKEN：這個可借格已被別人預約；LIMIT_REACHED：已達每人可預約的上限"),
@@ -265,6 +275,7 @@ export function studentOpenApi(apiBaseUrl: string) {
             room: { type: "string", description: "教室", example: "A101" },
             status: { type: "string", enum: ["open", "booked"], description: "open＝可借；booked＝已借" },
             booked_by: { type: "string", description: "預約者的顯示名稱（只有 booked 時才有）" },
+            club: { type: "string", description: "這格的社團名稱（只有 booked 時才可能有）" },
           },
         },
         SlotList: {
@@ -305,7 +316,7 @@ export function studentOpenApi(apiBaseUrl: string) {
         Booking: {
           type: "object",
           description: "一筆預約",
-          required: ["booking_id", "slot_id", "date", "start", "end", "room", "booked_at"],
+          required: ["booking_id", "slot_id", "date", "start", "end", "room", "booked_at", "club"],
           properties: {
             booking_id: { type: "string", format: "uuid", description: "預約編號；取消時傳這個" },
             slot_id: { type: "string", description: "預約的可借格代號", example: SLOT_ID_EXAMPLE },
@@ -314,6 +325,12 @@ export function studentOpenApi(apiBaseUrl: string) {
             end: { type: "string", description: "結束時間 HH:MM" },
             room: { type: "string", description: "教室" },
             booked_at: { type: "string", format: "date-time", description: "預約時間（ISO 8601）" },
+            club: {
+              type: "string",
+              nullable: true,
+              description: "預約時附上的社團名稱；舊的預約沒有社團名稱時為 null",
+              example: CLUB_EXAMPLE,
+            },
           },
         },
         MyBookings: {
@@ -350,9 +367,14 @@ export function studentOpenApi(apiBaseUrl: string) {
         BookSlotRequest: {
           type: "object",
           description: "預約請求",
-          required: ["slot_id"],
+          required: ["slot_id", "club"],
           properties: {
             slot_id: { type: "string", description: "要預約的可借格代號（從 listSlots 取得）", example: SLOT_ID_EXAMPLE },
+            club: {
+              type: "string",
+              description: `要借教室的社團名稱，必填，最多 ${MAX_CLUB_NAME_LENGTH} 字，例如『${CLUB_EXAMPLE}』`,
+              example: CLUB_EXAMPLE,
+            },
           },
         },
         WritePosterRequest: {
@@ -389,7 +411,9 @@ export function studentOpenApi(apiBaseUrl: string) {
               description:
                 "錯誤代碼：UNAUTHORIZED 金鑰無效或過期；NOT_A_STUDENT 不是學生的課堂金鑰；BOOKING_CLOSED 沒有堂課或已暫停；" +
                 "ROUTER_UNAVAILABLE 暫時無法確認身分；SLOT_TAKEN 可借格已被預約；INVALID_SLOT 沒有這個可借格；NOT_OWNER 不是自己的預約；" +
-                "NOT_FOUND 找不到預約；LIMIT_REACHED 已達每人上限；INVALID_POSTER 海報不合格；INVALID_REQUEST 請求格式錯誤；INTERNAL_ERROR 伺服器錯誤",
+                "NOT_FOUND 找不到預約；LIMIT_REACHED 已達每人上限；INVALID_POSTER 海報不合格；MISSING_CLUB 預約沒有附上社團名稱；" +
+                `INVALID_CLUB 社團名稱超過 ${MAX_CLUB_NAME_LENGTH} 字；` +
+                "INVALID_REQUEST 請求格式錯誤；INTERNAL_ERROR 伺服器錯誤",
             },
             message: { type: "string", description: "給學生看的中文說明，可直接轉述" },
           },

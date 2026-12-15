@@ -384,9 +384,11 @@
   font-weight: 600;
   color: var(--chip);
 }
+/* 5 lines: the small × (VC-299) freed the height of the old 刪除海報 button. A full 海報 cell
+   stays about as tall as it was with 3 lines and that button. */
 .posterBody {
   display: -webkit-box;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 5;
   -webkit-box-orient: vertical;
   overflow: hidden;
   white-space: pre-line;

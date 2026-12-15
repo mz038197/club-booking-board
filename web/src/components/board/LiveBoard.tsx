@@ -11,7 +11,7 @@ import {
   weekdayIndexSundayFirst,
   type YearMonth,
 } from "@/board/calendar";
-import { clockTime, describeCall, shortDate, type Tone } from "@/board/format";
+import { bookedCellText, clockTime, describeCall, shortDate, type Tone } from "@/board/format";
 import { newlyBooked } from "@/board/live";
 import { parseSlotId } from "@/board/slotId";
 import type { BoardSnapshot, MonitorCall, MonitorRosterEntry } from "@/board/snapshot";
@@ -482,9 +482,10 @@ function DayMatrix({
                     style={chip(r)}
                   >
                     {held ? <span className={s.heldTag}>教師保留</span> : null}
-                    {x.status === "open" ? "可借" : x.booked_by}
+                    {x.status === "open" ? "可借" : <BookedText slot={x} />}
                     {x.poster ? (
                       <div className={s.poster} title={`${x.poster.title}\n\n${x.poster.body}`}>
+                        {x.club?.trim() ? <span className={s.posterClub}>{x.club.trim()}</span> : null}
                         <strong className={s.posterTitle}>{x.poster.title}</strong>
                         <span className={s.posterBody}>{x.poster.body}</span>
                       </div>
@@ -499,6 +500,18 @@ function DayMatrix({
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** A 已借 cell's 社團名稱 (when there is one) above the 顯示名稱. */
+function BookedText({ slot }: { slot: BoardSlot }) {
+  const { club, name } = bookedCellText(slot);
+  if (!club) return <>{name}</>;
+  return (
+    <>
+      <span className={s.cellClub}>{club}</span>
+      <span className={s.cellName}>{name}</span>
+    </>
   );
 }
 

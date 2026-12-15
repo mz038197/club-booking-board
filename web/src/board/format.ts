@@ -69,3 +69,18 @@ export function remainingText(expiresAt: string | Date, now: Date): string {
   const m = minutes % 60;
   return h > 0 ? `剩 ${h} 小時 ${m} 分` : `剩 ${m} 分`;
 }
+
+/**
+ * The text of a 已借 cell: the 社團名稱 and the 顯示名稱 (maybe masked; the 社團名稱 is never masked).
+ * `club` is null for an old 預約 without one, and for a 教師保留, whose 社團名稱 is its name,
+ * so the name shows once. The 分享連結 has no `held`, so a club equal to the name also shows once.
+ */
+export function bookedCellText(slot: { booked_by?: string; club?: string; held?: true }): {
+  club: string | null;
+  name: string;
+} {
+  const name = slot.booked_by ?? "";
+  const club = slot.club?.trim() ?? "";
+  if (club === "" || slot.held || club === name.trim()) return { club: null, name };
+  return { club, name };
+}

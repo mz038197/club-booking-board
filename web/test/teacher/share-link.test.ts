@@ -5,6 +5,7 @@ import type { ClassSessionStatus, RouterGateway, Teacher } from "@/server/router
 import { addSlots, createSession } from "@/server/sessions";
 import { SHARE_LINK_GONE } from "@/server/share-links";
 import { setupTestApp, type TestApp } from "../helpers/app";
+import { postBooking } from "../helpers/bookings";
 import { teacherCookie } from "../helpers/teacher";
 
 let app: TestApp;
@@ -49,7 +50,7 @@ describe("學生分享連結 — 拿到連結就能看", () => {
       cookies: teacherCookie(app, teacher),
       body: { mask_names: true },
     });
-    await app.request("POST", "/api/v1/bookings", { key: FAKE_KEYS.studentA, body: { slot_id: SLOT_301 } });
+    await postBooking(app, FAKE_KEYS.studentA, SLOT_301);
 
     const link = await generate(session.id);
     const res = await app.request("GET", `/api/share/${link.token}`);
@@ -69,7 +70,7 @@ describe("學生分享連結 — 拿到連結就能看", () => {
   it("shows each 預約's 海報, while a 教師保留 stays a plain 已借", async () => {
     app = await setupTestApp();
     const session = await classWithSession();
-    const booked = await app.request("POST", "/api/v1/bookings", { key: FAKE_KEYS.studentA, body: { slot_id: SLOT_301 } });
+    const booked = await postBooking(app, FAKE_KEYS.studentA, SLOT_301);
     const { booking_id } = await booked.json();
     const poster = { title: "吉他社迎新", body: "歡迎大家來吉他社玩，自備撥片，現場有老師帶大家彈第一首歌！" };
     const written = await app.request("POST", `/api/v1/bookings/${booking_id}/poster`, {

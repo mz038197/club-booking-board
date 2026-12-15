@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Teacher } from "@/server/router-gateway";
 import { FAKE_KEYS, FAKE_TEACHERS } from "@/server/router-gateway/fake";
 import { setupTestApp, type TestApp } from "../helpers/app";
+import { bookSlot } from "../helpers/bookings";
 import { teacherCookie } from "../helpers/teacher";
 
 // 後台上課模式 (#20): 統計、預約與強制取消、名冊、教師操作紀錄、重置堂課.
@@ -50,11 +51,7 @@ afterEach(async () => {
   await app.close();
 });
 
-const book = async (key: string, slotId: string) => {
-  const res = await app.request("POST", "/api/v1/bookings", { key, body: { slot_id: slotId } });
-  expect(res.status).toBe(201);
-  return (await res.json()).booking_id as string;
-};
+const book = async (key: string, slotId: string) => (await bookSlot(app, key, slotId)).booking_id;
 const get = async (path: string, t: Teacher = teacher) => {
   const res = await app.request("GET", `/api/teacher/sessions/${sessionId}${path}`, as(t));
   expect(res.status).toBe(200);

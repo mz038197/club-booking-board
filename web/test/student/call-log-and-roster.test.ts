@@ -3,6 +3,7 @@ import type { RouterGateway } from "@/server/router-gateway";
 import { createFakeGateway, FAKE_KEYS, FAKE_TEACHERS } from "@/server/router-gateway/fake";
 import { addSlots, createSession, type Session } from "@/server/sessions";
 import { setupTestApp, type TestApp } from "../helpers/app";
+import { postBooking } from "../helpers/bookings";
 import { teacherCookie } from "../helpers/teacher";
 
 const A101 = "2026-12-09_13:00-14:00_A101";
@@ -43,8 +44,7 @@ afterEach(async () => {
 const at = (iso: string) => {
   clock = new Date(iso);
 };
-const book = (key: string, slotId: string) =>
-  app.request("POST", "/api/v1/bookings", { key, body: { slot_id: slotId } });
+const book = (key: string, slotId: string) => postBooking(app, key, slotId);
 
 // Read through the teacher endpoints (as the 上課模式 and monitor do).
 const asTeacher = () => ({ cookies: teacherCookie(app, FAKE_TEACHERS.teacher) });
@@ -76,7 +76,7 @@ describe("API 呼叫紀錄", () => {
     at("2026-12-09T05:00:07.000Z");
     await app.request("GET", "/api/v1/bookings", { key: FAKE_KEYS.studentB });
     at("2026-12-09T05:00:08.000Z");
-    await app.request("POST", "/api/v1/bookings", { key: FAKE_KEYS.studentB, body: {} });
+    await postBooking(app, FAKE_KEYS.studentB, undefined);
     at("2026-12-09T05:00:09.000Z");
     await app.request("DELETE", `/api/v1/bookings/${booking_id}`, { key: FAKE_KEYS.studentB });
 

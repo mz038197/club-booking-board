@@ -3,6 +3,7 @@ import { FAKE_KEYS, FAKE_TEACHERS } from "@/server/router-gateway/fake";
 import { apiCallsOf } from "@/server/call-log";
 import { addSlots, createSession, setPaused, type Session } from "@/server/sessions";
 import { setupTestApp, type TestApp } from "../helpers/app";
+import { bookSlot } from "../helpers/bookings";
 import { teacherCookie } from "../helpers/teacher";
 
 let app: TestApp;
@@ -20,9 +21,7 @@ afterEach(async () => {
 });
 
 async function bookA101(key: string = FAKE_KEYS.studentA): Promise<string> {
-  const res = await app.request("POST", "/api/v1/bookings", { key, body: { slot_id: A101 } });
-  expect(res.status).toBe(201);
-  return ((await res.json()) as { booking_id: string }).booking_id;
+  return (await bookSlot(app, key, A101)).booking_id;
 }
 
 const writePoster = (bookingId: string, body: unknown, key: string = FAKE_KEYS.studentA) =>

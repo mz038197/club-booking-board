@@ -7,6 +7,7 @@ import { apiCallsOf } from "@/server/call-log";
 import { FAKE_KEYS } from "@/server/router-gateway/fake";
 import { addSlots, createSession, setBookingRules } from "@/server/sessions";
 import { setupTestApp, type TestApp } from "../helpers/app";
+import { postBooking } from "../helpers/bookings";
 
 type Json = Record<string, unknown>;
 type Operation = {
@@ -130,10 +131,7 @@ describe("GET /api/v1/openapi.json — 學生專用 OpenAPI", () => {
       { date: "2026-12-09", start: "13:00", end: "14:00", room: "A101" },
       { date: "2026-12-09", start: "13:00", end: "14:00", room: "A102" },
     ]);
-    const other = await app.request("POST", "/api/v1/bookings", {
-      key: FAKE_KEYS.studentA,
-      body: { slot_id: "2026-12-09_13:00-14:00_A102" },
-    });
+    const other = await postBooking(app, FAKE_KEYS.studentA, "2026-12-09_13:00-14:00_A102");
     const bookingId = ((await other.json()) as { booking_id: string }).booking_id;
 
     // cancelBooking last: the operations before it (writePoster) need the 預約 to still exist.

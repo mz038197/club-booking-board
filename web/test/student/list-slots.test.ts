@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { FAKE_KEYS, FAKE_NOTICES } from "@/server/router-gateway/fake";
 import { createSession, addSlots } from "@/server/sessions";
 import { setupTestApp, type TestApp } from "../helpers/app";
+import { postBooking } from "../helpers/bookings";
 
 let app: TestApp;
 
@@ -22,10 +23,7 @@ describe("GET /api/v1/slots — 列出堂課的可借格", () => {
       slot("2026-12-09", "13:00", "14:00", "A102"),
       slot("2026-12-08", "10:00", "11:00", "B201"),
     ]);
-    const booked = await app.request("POST", "/api/v1/bookings", {
-      key: FAKE_KEYS.studentB,
-      body: { slot_id: "2026-12-09_13:00-14:00_A102" },
-    });
+    const booked = await postBooking(app, FAKE_KEYS.studentB, "2026-12-09_13:00-14:00_A102");
     expect(booked.status).toBe(201);
 
     const res = await app.request("GET", "/api/v1/slots", { key: FAKE_KEYS.studentA });

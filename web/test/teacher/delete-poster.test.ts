@@ -3,6 +3,7 @@ import { FAKE_KEYS, FAKE_TEACHERS } from "@/server/router-gateway/fake";
 import type { Teacher } from "@/server/router-gateway";
 import { addSlots, createSession, type Session } from "@/server/sessions";
 import { setupTestApp, type TestApp } from "../helpers/app";
+import { bookSlot } from "../helpers/bookings";
 import { teacherCookie } from "../helpers/teacher";
 
 let app: TestApp;
@@ -24,9 +25,7 @@ afterEach(async () => {
 
 /** studentA books A101 and pins a 海報 on it; returns the booking id. */
 async function bookWithPoster(): Promise<string> {
-  const booked = await app.request("POST", "/api/v1/bookings", { key: FAKE_KEYS.studentA, body: { slot_id: A101 } });
-  expect(booked.status).toBe(201);
-  const bookingId = ((await booked.json()) as { booking_id: string }).booking_id;
+  const bookingId = (await bookSlot(app, FAKE_KEYS.studentA, A101)).booking_id;
   const pinned = await app.request("POST", `/api/v1/bookings/${bookingId}/poster`, {
     key: FAKE_KEYS.studentA,
     body: POSTER,
@@ -92,8 +91,7 @@ describe("DELETE /api/teacher/sessions/:id/slots/:slotId/poster — 教師刪除
   });
 
   it("answers 404 NOT_FOUND for a 預約 without a 海報", async () => {
-    const booked = await app.request("POST", "/api/v1/bookings", { key: FAKE_KEYS.studentA, body: { slot_id: A101 } });
-    expect(booked.status).toBe(201);
+    await bookSlot(app, FAKE_KEYS.studentA, A101);
 
     const res = await deletePoster(A101);
 

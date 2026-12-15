@@ -3,6 +3,7 @@ import { FAKE_KEYS, FAKE_TEACHERS } from "@/server/router-gateway/fake";
 import type { Teacher } from "@/server/router-gateway";
 import { addSlots, createSession } from "@/server/sessions";
 import { setupTestApp, type TestApp } from "../helpers/app";
+import { postBooking } from "../helpers/bookings";
 import { teacherCookie } from "../helpers/teacher";
 
 let app: TestApp;
@@ -84,7 +85,7 @@ function steppingClock(start = "2026-12-16T04:10:00Z") {
 }
 
 function book(key: string, slotId: string) {
-  return app.request("POST", "/api/v1/bookings", { key, body: { slot_id: slotId } });
+  return postBooking(app, key, slotId);
 }
 
 describe("GET /api/teacher/sessions/:id/monitor — 看板、名冊進度、API 呼叫紀錄", () => {

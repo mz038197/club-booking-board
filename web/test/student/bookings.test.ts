@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { FAKE_KEYS } from "@/server/router-gateway/fake";
 import { addSlots, createSession, type Session } from "@/server/sessions";
 import { setupTestApp, type TestApp } from "../helpers/app";
+import { postBooking } from "../helpers/bookings";
 
 let app: TestApp;
 let session: Session;
@@ -21,8 +22,7 @@ afterEach(async () => {
   await app.close();
 });
 
-const book = (key: string, slotId: unknown) =>
-  app.request("POST", "/api/v1/bookings", { key, body: { slot_id: slotId } });
+const book = (key: string, slotId: unknown) => postBooking(app, key, slotId);
 
 async function boardSlot(slotId: string) {
   const res = await app.request("GET", "/api/v1/slots", { key: FAKE_KEYS.studentA });
@@ -83,11 +83,17 @@ describe("POST /api/v1/bookings — 預約", () => {
   });
 
   it.each([
-    ["no slot_id", {}],
-    ["a non-string slot_id", { slot_id: 42 }],
-    ["not an object", "A101"],
-  ])("refuses a body with %s with 400 INVALID_REQUEST", async (_, body) => {
-    const res = await app.request("POST", "/api/v1/bookings", { key: FAKE_KEYS.studentA, body });
+    ["no slot_id", undefined],
+    ["a non-string slot_id", 42],
+  ])("refuses a body with %s with 400 INVALID_REQUEST", async (_, slotId) => {
+    const res = await book(FAKE_KEYS.studentA, slotId);
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).code).toBe("INVALID_REQUEST");
+  });
+
+  it("refuses a body with not an object with 400 INVALID_REQUEST", async () => {
+    const res = await app.request("POST", "/api/v1/bookings", { key: FAKE_KEYS.studentA, body: "A101" });
 
     expect(res.status).toBe(400);
     expect((await res.json()).code).toBe("INVALID_REQUEST");
@@ -101,7 +107,7 @@ describe("POST /api/v1/bookings — 預約", () => {
   });
 
   it("refuses with 401 UNAUTHORIZED when no key is sent", async () => {
-    const res = await app.request("POST", "/api/v1/bookings", { body: { slot_id: A101 } });
+    const res = await postBooking(app, undefined, A101);
 
     expect(res.status).toBe(401);
   });

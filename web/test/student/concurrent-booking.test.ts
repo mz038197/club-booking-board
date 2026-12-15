@@ -3,6 +3,7 @@ import type { RouterGateway } from "@/server/router-gateway";
 import { createFakeGateway } from "@/server/router-gateway/fake";
 import { addSlots, createSession } from "@/server/sessions";
 import { setupTestApp, type TestApp } from "../helpers/app";
+import { postBooking } from "../helpers/bookings";
 
 // Port of the v1 FastAPI test test_concurrent_booking.py (v1 removed; see git history).
 
@@ -40,7 +41,7 @@ it("lets exactly one of N simultaneous bookings of the same 可借格 succeed; t
 
   const responses = await Promise.all(
     Array.from({ length: N }, (_, i) =>
-      app.request("POST", "/api/v1/bookings", { key: `race-${i}`, body: { slot_id: SLOT_ID } }),
+      postBooking(app, `race-${i}`, SLOT_ID),
     ),
   );
 

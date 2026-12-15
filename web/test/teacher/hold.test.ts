@@ -3,6 +3,7 @@ import { FAKE_KEYS, FAKE_TEACHERS } from "@/server/router-gateway/fake";
 import type { Teacher } from "@/server/router-gateway";
 import { addSlots, createSession, type Session } from "@/server/sessions";
 import { setupTestApp, type TestApp } from "../helpers/app";
+import { postBooking } from "../helpers/bookings";
 import { teacherCookie } from "../helpers/teacher";
 
 let app: TestApp;
@@ -90,7 +91,7 @@ describe("PUT /api/teacher/sessions/:id/slots/:slotId/hold — 設定教師保�
   });
 
   it("refuses with 409 CONFLICT a 可借格 a student has booked", async () => {
-    await app.request("POST", "/api/v1/bookings", { key: FAKE_KEYS.studentB, body: { slot_id: SLOT_301 } });
+    await postBooking(app, FAKE_KEYS.studentB, SLOT_301);
 
     const res = await setHold(SLOT_301, { name: "熱舞社" });
 
@@ -122,10 +123,7 @@ describe("DELETE /api/teacher/sessions/:id/slots/:slotId/hold — 解除保留",
 
     expect(res.status).toBe(204);
     expect(slotOf(await studentSlots(), SLOT_301)?.status).toBe("open");
-    const booked = await app.request("POST", "/api/v1/bookings", {
-      key: FAKE_KEYS.studentA,
-      body: { slot_id: SLOT_301 },
-    });
+    const booked = await postBooking(app, FAKE_KEYS.studentA, SLOT_301);
     expect(booked.status).toBe(201);
   });
 
@@ -164,7 +162,7 @@ describe("教師操作紀錄", () => {
 describe("保留與其他教師操作", () => {
   it("survives 重置堂課, while the students' 預約 are cleared", async () => {
     await setHold(SLOT_301, { name: "熱舞社" });
-    await app.request("POST", "/api/v1/bookings", { key: FAKE_KEYS.studentB, body: { slot_id: SLOT_302 } });
+    await postBooking(app, FAKE_KEYS.studentB, SLOT_302);
 
     const res = await app.request("POST", `/api/teacher/sessions/${session.id}/reset`, {
       cookies: teacherCookie(app, teacher),
@@ -244,10 +242,7 @@ describe("保留與其他教師操作", () => {
     });
     await setHold(SLOT_301);
 
-    const res = await app.request("POST", "/api/v1/bookings", {
-      key: FAKE_KEYS.studentA,
-      body: { slot_id: SLOT_302 },
-    });
+    const res = await postBooking(app, FAKE_KEYS.studentA, SLOT_302);
 
     expect(res.status).toBe(201);
     const mine = await app.request("GET", "/api/v1/bookings", { key: FAKE_KEYS.studentA });
@@ -266,7 +261,7 @@ async function monitorSlots() {
 describe("教師畫面分得出保留與學生預約", () => {
   it("marks a 保留 as held on the monitor, and a student's 預約 not", async () => {
     await setHold(SLOT_301, { name: "熱舞社" });
-    await app.request("POST", "/api/v1/bookings", { key: FAKE_KEYS.studentB, body: { slot_id: SLOT_302 } });
+    await postBooking(app, FAKE_KEYS.studentB, SLOT_302);
 
     const slots = await monitorSlots();
 
@@ -277,7 +272,7 @@ describe("教師畫面分得出保留與學生預約", () => {
 
   it("keeps the 保留 name whole when 遮蔽名稱 is on", async () => {
     await setHold(SLOT_301, { name: "熱舞社" });
-    await app.request("POST", "/api/v1/bookings", { key: FAKE_KEYS.studentB, body: { slot_id: SLOT_302 } });
+    await postBooking(app, FAKE_KEYS.studentB, SLOT_302);
     await app.request("PATCH", `/api/teacher/sessions/${session.id}/display-settings`, {
       cookies: teacherCookie(app, teacher),
       body: { mask_names: true },
@@ -314,10 +309,7 @@ describe("預約保留格", () => {
   it("answers 409 SLOT_TAKEN, the same as any 已借 可借格", async () => {
     await setHold(SLOT_301);
 
-    const res = await app.request("POST", "/api/v1/bookings", {
-      key: FAKE_KEYS.studentA,
-      body: { slot_id: SLOT_301 },
-    });
+    const res = await postBooking(app, FAKE_KEYS.studentA, SLOT_301);
 
     expect(res.status).toBe(409);
     expect((await res.json()).code).toBe("SLOT_TAKEN");

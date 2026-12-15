@@ -91,7 +91,7 @@ describe("POST /api/teacher/classes/:classId/sessions with copy_previous — 複
     expect(detail.session.per_student_limit).toBe(2);
     expect(detail.slots).toEqual([
       { slot_id: A101, date: "2026-12-16", start: "12:10", end: "13:00", room: "A101", status: "open" },
-      { slot_id: A102, date: "2026-12-16", start: "12:10", end: "13:00", room: "A102", status: "booked", booked_by: "社團幹部" },
+      { slot_id: A102, date: "2026-12-16", start: "12:10", end: "13:00", room: "A102", status: "booked", booked_by: "社團幹部", club: "社團幹部" },
       { slot_id: A103, date: "2026-12-16", start: "12:10", end: "13:00", room: "A103", status: "open" },
     ]);
     const display = await app.request("GET", `/api/teacher/sessions/${made.id}/monitor`, asTeacher());

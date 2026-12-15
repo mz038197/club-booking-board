@@ -109,6 +109,7 @@ describe("GET /api/teacher/sessions/:id/monitor — 看板、名冊進度、API 
         room: "301",
         status: "booked",
         booked_by: "07王小明",
+        club: "熱舞社",
       },
       { slot_id: SLOT_302, date: "2026-12-16", start: "12:10", end: "13:00", room: "302", status: "open" },
     ]);
@@ -235,6 +236,17 @@ describe("PATCH /api/teacher/sessions/:id/display-settings — 投影顯示設�
     expect(snap.roster[0].display_name).toBe("07王○明");
     expect(snap.calls[0].display_name).toBe("07王○明");
     expect(JSON.stringify(snap)).not.toContain("王小明");
+  });
+
+  it("masks only booked_by, not the 社團名稱 (club), when 遮蔽名稱 is on", async () => {
+    app = await setupTestApp();
+    const session = await classWithSession();
+    await postBooking(app, FAKE_KEYS.studentA, SLOT_301, { club: "王小明讀書會" });
+    await setDisplay(session.id, { mask_names: true });
+
+    const snap = await (await monitor(session.id)).json();
+
+    expect(snap.slots[0]).toMatchObject({ booked_by: "07王○明", club: "王小明讀書會" });
   });
 
   it("does not mask anything students see (遮蔽只影響投影頁)", async () => {

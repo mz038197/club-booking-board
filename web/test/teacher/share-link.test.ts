@@ -50,7 +50,7 @@ describe("學生分享連結 — 拿到連結就能看", () => {
       cookies: teacherCookie(app, teacher),
       body: { mask_names: true },
     });
-    await postBooking(app, FAKE_KEYS.studentA, SLOT_301);
+    await postBooking(app, FAKE_KEYS.studentA, SLOT_301, { club: "吉他社" });
 
     const link = await generate(session.id);
     const res = await app.request("GET", `/api/share/${link.token}`);
@@ -62,6 +62,7 @@ describe("學生分享連結 — 拿到連結就能看", () => {
     expect(body.slots.find((s: { slot_id: string }) => s.slot_id === SLOT_301)).toMatchObject({
       status: "booked",
       booked_by: "07王小明",
+      club: "吉他社",
     });
     expect(body).not.toHaveProperty("roster");
     expect(body).not.toHaveProperty("calls");
@@ -99,6 +100,7 @@ describe("學生分享連結 — 拿到連結就能看", () => {
       room: "302",
       status: "booked",
       booked_by: "社團博覽會",
+      club: "社團博覽會",
     });
   });
 });

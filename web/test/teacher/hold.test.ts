@@ -58,6 +58,7 @@ describe("PUT /api/teacher/sessions/:id/slots/:slotId/hold — 設定教師保�
       room: "301",
       status: "booked",
       booked_by: "熱舞社",
+      club: "熱舞社",
     });
     expect(slotOf(await studentSlots(), SLOT_302)?.status).toBe("open");
   });
@@ -67,8 +68,18 @@ describe("PUT /api/teacher/sessions/:id/slots/:slotId/hold — 設定教師保�
     expect((await setHold(SLOT_302, { name: "   " })).status).toBe(200);
 
     const slots = await studentSlots();
-    expect(slotOf(slots, SLOT_301)?.booked_by).toBe("保留");
-    expect(slotOf(slots, SLOT_302)?.booked_by).toBe("保留");
+    expect(slotOf(slots, SLOT_301)).toMatchObject({ booked_by: "保留", club: "保留" });
+    expect(slotOf(slots, SLOT_302)).toMatchObject({ booked_by: "保留", club: "保留" });
+  });
+
+  it("looks the same as a 預約 to students: the same keys, with the 保留 name as club", async () => {
+    await setHold(SLOT_301, { name: "熱舞社" });
+    await postBooking(app, FAKE_KEYS.studentB, SLOT_302, { club: "吉他社" });
+
+    const slots = await studentSlots();
+
+    expect(Object.keys(slotOf(slots, SLOT_301)!).sort()).toEqual(Object.keys(slotOf(slots, SLOT_302)!).sort());
+    expect(slotOf(slots, SLOT_302)).toMatchObject({ booked_by: "08李小華", club: "吉他社" });
   });
 
   it("takes a name of up to 20 characters and refuses a longer one with 400", async () => {
@@ -265,7 +276,7 @@ describe("教師畫面分得出保留與學生預約", () => {
 
     const slots = await monitorSlots();
 
-    expect(slotOf(slots, SLOT_301)).toMatchObject({ status: "booked", booked_by: "熱舞社", held: true });
+    expect(slotOf(slots, SLOT_301)).toMatchObject({ status: "booked", booked_by: "熱舞社", club: "熱舞社", held: true });
     expect(slotOf(slots, SLOT_302)).toMatchObject({ status: "booked", booked_by: "08李小華" });
     expect(slotOf(slots, SLOT_302)).not.toHaveProperty("held");
   });
@@ -301,6 +312,7 @@ describe("教師畫面分得出保留與學生預約", () => {
       room: "301",
       status: "booked",
       booked_by: "熱舞社",
+      club: "熱舞社",
     });
   });
 });

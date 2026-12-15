@@ -275,6 +275,7 @@ export function studentOpenApi(apiBaseUrl: string) {
             room: { type: "string", description: "教室", example: "A101" },
             status: { type: "string", enum: ["open", "booked"], description: "open＝可借；booked＝已借" },
             booked_by: { type: "string", description: "預約者的顯示名稱（只有 booked 時才有）" },
+            club: { type: "string", description: "這格的社團名稱（只有 booked 時才可能有）" },
           },
         },
         SlotList: {

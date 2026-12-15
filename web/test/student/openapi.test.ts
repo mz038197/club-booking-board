@@ -244,6 +244,16 @@ describe("GET /api/v1/openapi.json — 學生專用 OpenAPI", () => {
     expect(booking.properties.club.description).toContain("社團名稱");
   });
 
+  it("gives each Slot an optional club: the 社團名稱 of the 可借格, only when booked", async () => {
+    const schema = (await fetchDoc()).components.schemas.Slot as {
+      required: string[];
+      properties: Record<string, { type: string; description: string }>;
+    };
+
+    expect(schema.required).not.toContain("club");
+    expect(schema.properties.club).toEqual({ type: "string", description: "這格的社團名稱（只有 booked 時才可能有）" });
+  });
+
   it("declares Bearer auth for every operation", async () => {
     const doc = await fetchDoc();
 

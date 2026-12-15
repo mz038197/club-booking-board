@@ -23,7 +23,7 @@ describe("GET /api/v1/slots — 列出堂課的可借格", () => {
       slot("2026-12-09", "13:00", "14:00", "A102"),
       slot("2026-12-08", "10:00", "11:00", "B201"),
     ]);
-    const booked = await postBooking(app, FAKE_KEYS.studentB, "2026-12-09_13:00-14:00_A102");
+    const booked = await postBooking(app, FAKE_KEYS.studentB, "2026-12-09_13:00-14:00_A102", { club: "吉他社" });
     expect(booked.status).toBe(201);
 
     const res = await app.request("GET", "/api/v1/slots", { key: FAKE_KEYS.studentA });
@@ -56,9 +56,23 @@ describe("GET /api/v1/slots — 列出堂課的可借格", () => {
           room: "A102",
           status: "booked",
           booked_by: "08李小華",
+          club: "吉他社",
         },
       ],
     });
+  });
+
+  it("leaves out club for an old 預約 that has no 社團名稱, and keeps its booked_by", async () => {
+    const session = await createSession(app.db, { classId: 56, classSessionId: 789, name: "12/09 社團教室" });
+    await addSlots(app.db, session.id, [slot("2026-12-09", "13:00", "14:00", "A101")]);
+    expect((await postBooking(app, FAKE_KEYS.studentB, "2026-12-09_13:00-14:00_A101")).status).toBe(201);
+    await app.db.query(`UPDATE bookings SET club = NULL`);
+
+    const res = await app.request("GET", "/api/v1/slots", { key: FAKE_KEYS.studentA });
+
+    const [booked] = (await res.json()).slots;
+    expect(booked).toMatchObject({ status: "booked", booked_by: "08李小華" });
+    expect(booked).not.toHaveProperty("club");
   });
 
   it("enters the 堂課 of the key's 課堂, not another 課堂's 堂課 of the same 班級", async () => {

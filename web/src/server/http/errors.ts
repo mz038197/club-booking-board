@@ -13,6 +13,8 @@ export type ErrorCode =
   | "NOT_FOUND"
   | "LIMIT_REACHED"
   | "INVALID_POSTER"
+  | "MISSING_CLUB"
+  | "INVALID_CLUB"
   | "INVALID_REQUEST"
   | "CONFLICT"
   | "INTERNAL_ERROR";

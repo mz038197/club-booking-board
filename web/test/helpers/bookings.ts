@@ -5,7 +5,7 @@ import type { TestApp } from "./app";
  * The fields that every test 預約 sends next to `slot_id`. When bookSlot gets a new
  * required field, put its default value here. A test can change it with `fields`.
  */
-export const BOOKING_DEFAULTS: Record<string, unknown> = {};
+export const BOOKING_DEFAULTS: Record<string, unknown> = { club: "熱舞社" };
 
 /**
  * Sends bookSlot (`POST /api/v1/bookings`) and returns the raw response.

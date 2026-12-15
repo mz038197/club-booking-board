@@ -42,6 +42,7 @@ describe("POST /api/v1/bookings — 預約", () => {
       start: "13:00",
       end: "14:00",
       room: "A101",
+      club: "熱舞社",
     });
     expect(typeof body.booking_id).toBe("string");
     expect(await boardSlot(A101)).toMatchObject({ status: "booked", booked_by: "07王小明" });
@@ -124,6 +125,73 @@ describe("POST /api/v1/bookings — 預約", () => {
   });
 });
 
+describe("POST /api/v1/bookings — 社團名稱", () => {
+  it("stores and returns the 社團名稱 without the spaces before and after it", async () => {
+    const res = await postBooking(app, FAKE_KEYS.studentA, A101, { club: "  吉他社 " });
+
+    expect(res.status).toBe(201);
+    expect((await res.json()).club).toBe("吉他社");
+    const mine = await app.request("GET", "/api/v1/bookings", { key: FAKE_KEYS.studentA });
+    expect((await mine.json()).bookings.map((b: { club: unknown }) => b.club)).toEqual(["吉他社"]);
+  });
+
+  it.each([
+    ["no club", undefined],
+    ["a null club", null],
+    ["an empty club", ""],
+    ["a club of only spaces", "  \t "],
+  ])("refuses %s with 400 MISSING_CLUB and makes no 預約", async (_, club) => {
+    const res = await postBooking(app, FAKE_KEYS.studentA, A101, { club });
+
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.code).toBe("MISSING_CLUB");
+    expect(body.message).toEqual(expect.any(String));
+    expect(await boardSlot(A101)).toMatchObject({ status: "open" });
+    const mine = await app.request("GET", "/api/v1/bookings", { key: FAKE_KEYS.studentA });
+    expect((await mine.json()).bookings).toEqual([]);
+  });
+
+  it.each([
+    ["a number", 42],
+    ["an object", { name: "熱舞社" }],
+  ])("refuses a club that is %s with 400 INVALID_REQUEST", async (_, club) => {
+    const res = await postBooking(app, FAKE_KEYS.studentA, A101, { club });
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).code).toBe("INVALID_REQUEST");
+    expect(await boardSlot(A101)).toMatchObject({ status: "open" });
+  });
+
+  it("refuses a club of 21 字 with 400 INVALID_CLUB and makes no 預約", async () => {
+    const res = await postBooking(app, FAKE_KEYS.studentA, A101, { club: "一二三四五六七八九十一二三四五六七八九十一" });
+
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.code).toBe("INVALID_CLUB");
+    expect(body.message).toContain("20");
+    expect(await boardSlot(A101)).toMatchObject({ status: "open" });
+  });
+
+  it("books with a club of exactly 20 字, counting each emoji code point as 1 字 and the spaces around it as none", async () => {
+    // 18 Han + 2 emoji = 20 code points (but 22 UTF-16 code units).
+    const club = "一二三四五六七八九十一二三四五六七八🎸🎤";
+
+    const res = await postBooking(app, FAKE_KEYS.studentA, A101, { club: ` ${club} ` });
+
+    expect(res.status).toBe(201);
+    expect((await res.json()).club).toBe(club);
+  });
+
+  it("does not count a refused 預約 toward the 每人上限 (1)", async () => {
+    await postBooking(app, FAKE_KEYS.studentA, A101, { club: "" });
+
+    const res = await postBooking(app, FAKE_KEYS.studentA, A102);
+
+    expect(res.status).toBe(201);
+  });
+});
+
 describe("GET /api/v1/bookings — 我的預約", () => {
   it("lists only the calling student's 預約 in the 堂課 of their 課堂", async () => {
     const mine = await (await book(FAKE_KEYS.studentA, A102)).json();
@@ -143,6 +211,7 @@ describe("GET /api/v1/bookings — 我的預約", () => {
           end: "14:00",
           room: "A102",
           booked_at: mine.booked_at,
+          club: "熱舞社",
           poster: null,
         },
       ],

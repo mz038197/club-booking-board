@@ -210,6 +210,40 @@ describe("GET /api/v1/openapi.json — 學生專用 OpenAPI", () => {
     expect(bad).toMatch(/from.*晚於.*to/);
   });
 
+  it("tells the Agent that bookSlot needs a 社團名稱: required club, its example, and the 400 MISSING_CLUB / INVALID_CLUB", async () => {
+    const doc = await fetchDoc();
+
+    const request = doc.components.schemas.BookSlotRequest as {
+      required: string[];
+      properties: Record<string, { type: string; description: string; example?: unknown }>;
+    };
+    expect(request.required).toEqual(["slot_id", "club"]);
+    expect(request.properties.club).toMatchObject({ type: "string", example: "熱舞社" });
+    expect(request.properties.club.description).toContain("社團名稱");
+    expect(request.properties.club.description).toContain("必填");
+    expect(request.properties.club.description).toContain("20 字");
+    expect(request.properties.club.description).toContain("熱舞社");
+    const op = doc.paths["/bookings"].post;
+    expect(op.requestBody?.content["application/json"].example).toEqual({
+      slot_id: "2026-12-09_13:00-14:00_A101",
+      club: "熱舞社",
+    });
+    const bad = JSON.stringify(op.responses["400"]);
+    expect(bad).toContain("MISSING_CLUB");
+    expect(bad).toContain("INVALID_CLUB");
+  });
+
+  it("returns the 社團名稱 on every Booking, null for an old 預約", async () => {
+    const booking = (await fetchDoc()).components.schemas.Booking as {
+      required: string[];
+      properties: Record<string, { type: string; nullable?: boolean; description: string }>;
+    };
+
+    expect(booking.required).toContain("club");
+    expect(booking.properties.club).toMatchObject({ type: "string", nullable: true });
+    expect(booking.properties.club.description).toContain("社團名稱");
+  });
+
   it("declares Bearer auth for every operation", async () => {
     const doc = await fetchDoc();
 
@@ -234,6 +268,8 @@ describe("GET /api/v1/openapi.json — 學生專用 OpenAPI", () => {
         "NOT_FOUND",
         "LIMIT_REACHED",
         "INVALID_POSTER",
+        "MISSING_CLUB",
+        "INVALID_CLUB",
         "INVALID_REQUEST",
         "INTERNAL_ERROR",
       ].sort(),

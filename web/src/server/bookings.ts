@@ -19,6 +19,8 @@ export type Booking = {
   end: string;
   room: string;
   booked_at: string;
+  /** 社團名稱; null for a 預約 made before it was required. */
+  club: string | null;
 };
 
 type BookingRow = {
@@ -29,6 +31,7 @@ type BookingRow = {
   end_time: string;
   room: string;
   created_at: RowTime;
+  club: string | null;
 };
 
 const toBooking = (r: BookingRow): Booking => ({
@@ -39,6 +42,7 @@ const toBooking = (r: BookingRow): Booking => ({
   end: r.end_time,
   room: r.room,
   booked_at: isoOf(r.created_at),
+  club: r.club,
 });
 
 /**
@@ -48,7 +52,7 @@ const toBooking = (r: BookingRow): Booking => ({
  */
 export async function bookSlot(
   db: Db,
-  input: { sessionId: string; slotId: string; studentId: number; now: Date },
+  input: { sessionId: string; slotId: string; club: string; studentId: number; now: Date },
 ): Promise<Booking> {
   const invalidSlot = new ApiError(400, "INVALID_SLOT", "此堂課沒有這個可借格");
   return db.transaction(async (tx) => {
@@ -91,13 +95,13 @@ export async function bookSlot(
     // 教師保留 is 已借 to students (ADR 0006).
     if (held) throw slotTaken;
 
-    let row: { id: string; created_at: RowTime } | undefined;
+    let row: { id: string; created_at: RowTime; club: string | null } | undefined;
     try {
-      [row] = await tx.query<{ id: string; created_at: RowTime }>(
-        `INSERT INTO bookings (session_id, slot_id, student_id, created_at) VALUES ($1, $2, $3, $4)
+      [row] = await tx.query<{ id: string; created_at: RowTime; club: string | null }>(
+        `INSERT INTO bookings (session_id, slot_id, student_id, created_at, club) VALUES ($1, $2, $3, $4, $5)
          ON CONFLICT (session_id, slot_id) DO NOTHING
-         RETURNING id, created_at`,
-        [input.sessionId, input.slotId, input.studentId, input.now],
+         RETURNING id, created_at, club`,
+        [input.sessionId, input.slotId, input.studentId, input.now, input.club],
       );
     } catch (error) {
       // The 可借格 vanished under us (foreign key to slots): treat as not a 可借格.
@@ -147,7 +151,7 @@ export type SessionBooking = Booking & { student_id: number; display_name: strin
 /** Every 預約 of a 堂課, in board order. */
 export async function sessionBookingsOf(db: Db, sessionId: string): Promise<SessionBooking[]> {
   const rows = await db.query<BookingRow & { student_id: number; display_name: string }>(
-    `SELECT b.id, b.slot_id, s.date, s.start_time, s.end_time, s.room, b.created_at,
+    `SELECT b.id, b.slot_id, s.date, s.start_time, s.end_time, s.room, b.created_at, b.club,
             b.student_id, st.display_name
        FROM bookings b
        JOIN slots s ON s.session_id = b.session_id AND s.slot_id = b.slot_id
@@ -184,7 +188,7 @@ export type MyBooking = Booking & { poster: BoardPoster | null };
 /** 我的預約: a student's 預約 in a 堂課, in board order, each with its 海報. */
 export async function bookingsOf(db: Db, sessionId: string, studentId: number): Promise<MyBooking[]> {
   const rows = await db.query<BookingRow & PosterCols>(
-    `SELECT b.id, b.slot_id, s.date, s.start_time, s.end_time, s.room, b.created_at,
+    `SELECT b.id, b.slot_id, s.date, s.start_time, s.end_time, s.room, b.created_at, b.club,
             p.title AS poster_title, p.body AS poster_body
        FROM bookings b
        JOIN slots s ON s.session_id = b.session_id AND s.slot_id = b.slot_id

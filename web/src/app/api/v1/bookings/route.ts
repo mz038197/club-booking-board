@@ -1,3 +1,4 @@
+import { clubNameError } from "@/board/club-name";
 import { assertNotPaused } from "@/server/booking-rules";
 import { bookingsOf, bookSlot } from "@/server/bookings";
 import { ApiError } from "@/server/http/errors";
@@ -5,24 +6,31 @@ import { studentRoute } from "@/server/http/student-route";
 
 export const dynamic = "force-dynamic";
 
-const BAD_BODY = "請求內容必須是 JSON：{ \"slot_id\": \"2026-12-09_13:00-14:00_A101\" }";
+const BAD_BODY = "請求內容必須是 JSON：{ \"slot_id\": \"2026-12-09_13:00-14:00_A101\", \"club\": \"熱舞社\" }";
 
-async function slotIdFrom(req: Request): Promise<string> {
+/** Reads and checks the body; the 社團名稱 comes back trimmed. */
+async function bookingFrom(req: Request): Promise<{ slotId: string; club: string }> {
   const body: unknown = await req.json().catch(() => null);
-  const slotId = (body as { slot_id?: unknown } | null)?.slot_id;
+  const { slot_id: slotId, club } = (body ?? {}) as { slot_id?: unknown; club?: unknown };
   if (typeof slotId !== "string") throw new ApiError(400, "INVALID_REQUEST", BAD_BODY);
-  return slotId;
+  if (club !== undefined && club !== null && typeof club !== "string") {
+    throw new ApiError(400, "INVALID_REQUEST", "社團名稱（club）必須是文字");
+  }
+  const error = clubNameError(club ?? "");
+  if (error) throw new ApiError(400, error.code, error.message);
+  return { slotId, club: (club as string).trim() };
 }
 
-/** bookSlot: 預約一個可借格，body 只有 `slot_id`. */
+/** bookSlot: 預約一個可借格，body 是 `slot_id` 和社團名稱 `club`. */
 export const POST = studentRoute("bookSlot", async ({ req, deps, student, session, log }) => {
-  const slotId = await slotIdFrom(req);
+  const { slotId, club } = await bookingFrom(req);
   log.slotId = slotId;
   const now = deps.now();
   assertNotPaused(session);
   const booking = await bookSlot(deps.db, {
     sessionId: session.id,
     slotId,
+    club,
     studentId: student.studentId,
     now,
   });

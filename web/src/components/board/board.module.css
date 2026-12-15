@@ -422,7 +422,7 @@
   line-height: 1.6;
   cursor: pointer;
 }
-.cellAction:disabled {
+.cellAction[aria-disabled="true"] {
   opacity: 0.5;
   cursor: wait;
 }
@@ -453,13 +453,13 @@
   background: var(--surface);
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
 }
-.posterDelete:hover .posterDeleteDot,
-.posterDelete:focus-visible .posterDeleteDot {
+.posterDelete:not([aria-disabled="true"]):hover .posterDeleteDot,
+.posterDelete:not([aria-disabled="true"]):focus-visible .posterDeleteDot {
   border-color: var(--danger);
   background: var(--danger);
   color: var(--surface);
 }
-.posterDelete:disabled {
+.posterDelete[aria-disabled="true"] {
   opacity: 0.4;
   cursor: wait;
 }

@@ -137,15 +137,18 @@ export function MonitorBoard({
         onForbidden={() => router.refresh()}
         cellAction={readOnly ? undefined : (slot, refresh) => {
           const dialog = cellDialogFor(slot);
-          // 刪除海報 sits on the 海報 card (posterAction), not under the cell.
+          // 刪除海報 sits on the 海報 card (posterAction), not under the cell. A busy trigger is
+          // aria-disabled, not disabled: a disabled button can't take back the focus when the
+          // CellDialog closes after 確認.
           if (!dialog || dialog.action === "deletePoster") return null;
+          const busy = cellBusy === slot.slot_id;
           return (
             <button
               type="button"
               className={s.cellAction}
               aria-label={dialog.triggerLabel}
-              disabled={cellBusy === slot.slot_id}
-              onClick={() => setPending({ slot, dialog, refresh })}
+              aria-disabled={busy || undefined}
+              onClick={() => busy || setPending({ slot, dialog, refresh })}
             >
               {dialog.confirmLabel}
             </button>
@@ -154,14 +157,15 @@ export function MonitorBoard({
         posterAction={readOnly ? undefined : (slot, refresh) => {
           const dialog = cellDialogFor(slot);
           if (dialog?.action !== "deletePoster") return null;
+          const busy = cellBusy === slot.slot_id;
           return (
             <button
               type="button"
               className={s.posterDelete}
               aria-label={dialog.triggerLabel}
               title={dialog.confirmLabel}
-              disabled={cellBusy === slot.slot_id}
-              onClick={() => setPending({ slot, dialog, refresh })}
+              aria-disabled={busy || undefined}
+              onClick={() => busy || setPending({ slot, dialog, refresh })}
             >
               <span className={s.posterDeleteDot} aria-hidden="true">
                 <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" focusable="false">
